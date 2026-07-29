@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>10진수 → 2진수 변환 과정 익히기</title>
+<style>
+  /* ===== 교실 TV·전자칠판에서 잘 보이도록 글씨와 버튼을 크게 ===== */
+  :root {
+    --bg: #eef3fa;
+    --card: #ffffff;
+    --line: #c9d6e8;
+    --ink: #16233a;
+    --blue: #1d4ed8;
+    --blue-soft: #dbe6ff;
+    --red: #d92626;
+    --red-soft: #ffe2e2;
+    --green: #157f3d;
+    --green-soft: #dcf6e5;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 16px 64px;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Malgun Gothic", "맑은 고딕", sans-serif;
+    font-size: clamp(18px, 2.1vw, 24px);
+    line-height: 1.6;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; }
+
+  h1 {
+    text-align: center;
+    font-size: clamp(30px, 4vw, 50px);
+    margin: 0 0 6px;
+    color: var(--blue);
+  }
+  .sub { text-align: center; margin: 0 0 28px; color: #4a5a76; }
+
+  /* ===== 탭 ===== */
+  .tabs {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 26px;
+    border-bottom: 6px solid var(--blue);
+  }
+  .tab-btn {
+    flex: 1;
+    background: #fff;
+    color: var(--blue);
+    border: 3px solid var(--line);
+    border-bottom: none;
+    border-radius: 16px 16px 0 0;
+    padding: 16px 8px;
+    font-size: clamp(16px, 1.9vw, 26px);
+  }
+  .tab-btn.active {
+    background: var(--blue);
+    color: #fff;
+    border-color: var(--blue);
+  }
+  /* 선택된 탭의 내용만 보여준다 */
+  .page { display: none; }
+  .page.active { display: block; }
+
+  .card {
+    background: var(--card);
+    border: 3px solid var(--line);
+    border-radius: 18px;
+    padding: 24px 26px 30px;
+    margin-bottom: 26px;
+  }
+  .card h2 {
+    font-size: clamp(24px, 2.8vw, 34px);
+    margin: 0 0 18px;
+    padding-bottom: 10px;
+    border-bottom: 3px dashed var(--line);
+  }
+  .badge {
+    display: inline-block;
+    background: var(--blue);
+    color: #fff;
+    border-radius: 999px;
+    padding: 2px 16px;
+    margin-right: 10px;
+    font-size: 0.8em;
+  }
+
+  /* ===== 입력 영역 ===== */
+  .input-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+  }
+  input[type="number"], input[type="text"] {
+    font-family: inherit;
+    font-size: clamp(24px, 3vw, 38px);
+    font-weight: bold;
+    padding: 10px 16px;
+    width: 200px;
+    border: 3px solid var(--blue);
+    border-radius: 12px;
+    text-align: center;
+    color: var(--blue);
+  }
+  button {
+    font-family: inherit;
+    font-size: clamp(19px, 2.2vw, 26px);
+    font-weight: bold;
+    padding: 12px 28px;
+    border: none;
+    border-radius: 12px;
+    background: var(--blue);
+    color: #fff;
+    cursor: pointer;
+  }
+  button:hover { filter: brightness(1.12); }
+  button.ghost {
+    background: #fff;
+    color: var(--blue);
+    border: 3px solid var(--blue);
+  }
+  .hint-msg { margin-top: 12px; color: var(--red); font-weight: bold; min-height: 1.6em; }
+
+  /* ===== 나눗셈 과정 표 ===== */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 22px;
+    font-size: clamp(19px, 2.3vw, 28px);
+  }
+  th, td {
+    border: 2px solid var(--line);
+    padding: 12px 8px;
+    text-align: center;
+  }
+  th { background: var(--blue-soft); color: var(--blue); }
+  td.remainder {
+    background: var(--red-soft);
+    color: var(--red);
+    font-weight: bold;
+    font-size: 1.25em;
+  }
+  /* 표의 각 줄이 한 단계씩 나타나는 효과 */
+  tbody tr {
+    opacity: 0;
+    transform: translateY(-10px);
+    transition: opacity .35s, transform .35s;
+  }
+  tbody tr.show { opacity: 1; transform: none; }
+
+  .arrow-note {
+    margin-top: 16px;
+    padding: 12px 18px;
+    background: var(--red-soft);
+    border-left: 10px solid var(--red);
+    border-radius: 8px;
+    color: var(--red);
+    font-weight: bold;
+  }
+  .answer-box {
+    margin-top: 18px;
+    padding: 20px;
+    background: var(--green-soft);
+    border: 3px solid var(--green);
+    border-radius: 14px;
+    text-align: center;
+  }
+  .answer-box .big {
+    display: block;
+    font-size: clamp(34px, 5vw, 62px);
+    font-weight: bold;
+    color: var(--green);
+    letter-spacing: 6px;
+    margin: 6px 0;
+  }
+  .check { color: #33506f; font-size: 0.92em; }
+  .hidden { display: none; }
+
+  /* ===== 연습문제 ===== */
+  .quiz-item {
+    border: 3px solid var(--line);
+    border-radius: 14px;
+    padding: 18px 20px;
+    margin-bottom: 18px;
+  }
+  .quiz-q { font-weight: bold; margin-bottom: 12px; }
+  .quiz-q em { color: var(--blue); font-size: 1.35em; font-style: normal; }
+  .quiz-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .quiz-row input { width: 210px; font-size: clamp(22px, 2.6vw, 32px); }
+  .feedback { margin-top: 12px; font-weight: bold; min-height: 1.6em; }
+  .feedback.ok { color: var(--green); }
+  .feedback.no { color: var(--red); }
+  .feedback .steps {
+    display: block;
+    margin-top: 8px;
+    color: #33506f;
+    font-weight: normal;
+    font-size: 0.9em;
+  }
+
+  /* ===== 탭 ②: 카드 뒤집기 ===== */
+  .target-num {
+    font-size: clamp(34px, 4.4vw, 58px);
+    color: var(--red);
+    background: var(--red-soft);
+    border-radius: 14px;
+    padding: 2px 24px;
+  }
+  .card-row {
+    display: flex;
+    justify-content: center;
+    gap: clamp(10px, 1.8vw, 24px);
+    flex-wrap: wrap;
+    margin: 26px 0 10px;
+  }
+  .bit-card { text-align: center; }
+  .bit-card .place {
+    font-size: clamp(17px, 2vw, 24px);
+    font-weight: bold;
+    color: var(--blue);
+    margin-bottom: 8px;
+  }
+  /* 카드 뒤집기: 겉을 3D로 만들고 안쪽을 180도 돌린다 */
+  .flip {
+    width: clamp(96px, 12vw, 150px);
+    height: clamp(130px, 16vw, 200px);
+    perspective: 900px;
+    cursor: pointer;
+    background: none;
+    padding: 0;
+    border: none;
+  }
+  .flip-inner {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    transition: transform .5s;
+  }
+  .flip.down .flip-inner { transform: rotateY(180deg); } /* 뒷면 = 0 */
+  .face {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .face.front { background: #fff; border: 4px solid var(--blue); }
+  .face.back {
+    background: #6b7c94;
+    border: 4px solid #4b5b70;
+    color: #fff;
+    font-size: clamp(30px, 4vw, 52px);
+    font-weight: bold;
+    transform: rotateY(180deg);
+  }
+  /* 카드 눈(점) */
+  .dots { display: grid; gap: clamp(5px, 0.8vw, 10px); }
+  .dot {
+    width: clamp(17px, 2.2vw, 28px);
+    height: clamp(17px, 2.2vw, 28px);
+    border-radius: 50%;
+    background: var(--red);
+  }
+  .bit-card .state {
+    margin-top: 8px;
+    font-size: clamp(17px, 2vw, 24px);
+    font-weight: bold;
+    color: #4a5a76;
+  }
+
+  .sum-box {
+    margin-top: 18px;
+    padding: 16px 20px;
+    background: var(--blue-soft);
+    border-radius: 14px;
+    font-size: clamp(19px, 2.3vw, 28px);
+    font-weight: bold;
+    color: var(--blue);
+    text-align: center;
+  }
+  .sum-total {
+    display: inline-block;
+    min-width: 2.4em;
+    background: #fff;
+    border: 3px solid var(--blue);
+    border-radius: 10px;
+    padding: 0 12px;
+    margin-left: 8px;
+  }
+  .sum-msg { display: block; margin-top: 8px; font-size: 0.85em; }
+  .sum-msg.ok { color: var(--green); }
+  .sum-msg.no { color: var(--red); }
+
+  /* 답 쓰는 칸 */
+  .answer-slots {
+    display: flex;
+    justify-content: center;
+    gap: clamp(8px, 1.4vw, 18px);
+    margin: 20px 0;
+    flex-wrap: wrap;
+  }
+  .slot { text-align: center; }
+  .slot span {
+    display: block;
+    font-size: clamp(15px, 1.7vw, 21px);
+    color: var(--blue);
+    font-weight: bold;
+    margin-bottom: 6px;
+  }
+  .slot input {
+    width: clamp(60px, 8vw, 100px);
+    font-size: clamp(28px, 4vw, 48px);
+    padding: 6px 0;
+  }
+
+  /* ===== 탭 ③: 세로 나눗셈 ===== */
+  .ld-guide {
+    padding: 14px 18px;
+    background: var(--blue-soft);
+    border-left: 10px solid var(--blue);
+    border-radius: 8px;
+    color: var(--blue);
+    font-weight: bold;
+  }
+  .long-div {
+    margin: 24px auto 10px;
+    display: inline-block;
+    text-align: left;
+  }
+  .ld-outer { text-align: center; }
+  .ld-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    font-size: clamp(20px, 2.5vw, 32px);
+    font-family: Consolas, "D2Coding", monospace;
+    transition: background .2s;
+  }
+  .ld-row.playing { background: #fff3bf; }
+  .ld-divisor { color: var(--blue); font-weight: bold; }
+  .ld-bar {
+    color: var(--blue);
+    font-weight: bold;
+    border-left: 4px solid var(--blue);
+    padding-left: 6px;
+  }
+  .ld-value { min-width: 3.4em; text-align: right; font-weight: bold; }
+  .ld-sep { color: #8b9bb4; }
+  .ld-quotient { font-size: 0.72em; color: #6a7c96; margin-left: 6px; }
+
+  /* 나머지 고르는 버튼 */
+  .ld-pick { display: flex; gap: 6px; }
+  .ld-pick button {
+    width: 2em;
+    padding: 4px 0;
+    font-size: 0.9em;
+    background: #fff;
+    color: var(--blue);
+    border: 3px solid var(--blue);
+    border-radius: 8px;
+  }
+  .ld-pick button.wrong {
+    background: var(--red-soft);
+    color: var(--red);
+    border-color: var(--red);
+  }
+  .ld-done {
+    background: var(--green-soft);
+    color: var(--green);
+    border: 3px solid var(--green);
+    border-radius: 8px;
+    font-weight: bold;
+    padding: 2px 16px;
+  }
+  .ld-progress {
+    text-align: center;
+    font-size: clamp(19px, 2.2vw, 27px);
+  }
+  .ld-progress strong { color: var(--blue); }
+  .ld-hint { color: var(--red); font-weight: bold; min-height: 1.6em; text-align: center; }
+  button:disabled { background: #b6c2d4; cursor: not-allowed; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>10진수 → 2진수 변환기</h1>
+  <p class="sub">중학교 1학년 · 자료의 디지털 표현</p>
+
+  <!-- ================= 탭 버튼 ================= -->
+  <div class="tabs">
+    <button class="tab-btn active" data-page="page-divide">① 2로 나누기 방법</button>
+    <button class="tab-btn" data-page="page-easy">② 카드로 쉽게 (작은 수)</button>
+    <button class="tab-btn" data-page="page-long">③ 세로 나눗셈 (큰 수)</button>
+  </div>
+
+  <!-- ================= 탭 1: 2로 나누기 방법 ================= -->
+  <div class="page active" id="page-divide">
+
+  <p class="sub">2로 나누고 <strong>나머지</strong>를 모으면 2진수가 됩니다</p>
+
+  <!-- ---------------- 1. 변환 과정 보기 ---------------- -->
+  <section class="card">
+    <h2><span class="badge">1</span>변환 과정 살펴보기</h2>
+
+    <div class="input-row">
+      <label for="decInput">10진수</label>
+      <input type="number" id="decInput" min="0" max="255" value="13">
+      <button id="convertBtn">변환하기</button>
+      <button id="resetBtn" class="ghost">지우기</button>
+    </div>
+    <p class="hint-msg" id="inputMsg"></p>
+
+    <div id="result" class="hidden">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:16%">단계</th>
+            <th style="width:34%">나눗셈</th>
+            <th style="width:25%">몫</th>
+            <th style="width:25%">나머지</th>
+          </tr>
+        </thead>
+        <tbody id="stepBody"></tbody>
+      </table>
+
+      <p class="arrow-note">↑ 나머지를 <strong>아래에서 위로</strong> 읽습니다. (마지막 나머지가 맨 앞자리)</p>
+
+      <div class="answer-box">
+        <span id="answerLabel">2진수로 나타내면</span>
+        <span class="big" id="answerBin">—</span>
+        <span class="check" id="answerCheck"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ---------------- 2. 연습문제 ---------------- -->
+  <section class="card">
+    <h2><span class="badge">2</span>연습문제</h2>
+    <p>다음 10진수를 2진수로 바꿔 쓰고 <strong>정답 확인</strong>을 눌러 보세요.</p>
+    <div id="quizArea"></div>
+    <button id="newQuizBtn" class="ghost">새 문제 3개 받기</button>
+  </section>
+
+  </div><!-- /page-divide -->
+
+  <!-- ================= 탭 2: 카드로 쉽게 (작은 수 1~15) ================= -->
+  <div class="page" id="page-easy">
+
+    <p class="sub">나눗셈 없이 — <strong>카드의 눈을 세어</strong> 목표 수를 만들어 보세요</p>
+
+    <section class="card">
+      <h2><span class="badge">방법</span>눈의 개수를 세어 카드를 뒤집기</h2>
+      <p>카드 4장에는 눈이 <strong>8개, 4개, 2개, 1개</strong> 그려져 있습니다.<br>
+         카드를 눌러 뒤집으면서, <strong>보이는 눈의 개수의 합</strong>이 목표 수와 같아지게 만드세요.<br>
+         앞면(눈이 보임)은 <strong>1</strong>, 뒷면은 <strong>0</strong> 입니다.</p>
+
+      <div class="input-row" style="margin-top:18px">
+        <span>목표 수</span>
+        <strong class="target-num" id="cardTarget">13</strong>
+        <button id="cardNewBtn">새 문제</button>
+        <button id="cardResetBtn" class="ghost">카드 모두 뒤집기</button>
+      </div>
+
+      <!-- 카드 4장 -->
+      <div class="card-row" id="cardRow"></div>
+
+      <!-- 눈의 개수 합계 -->
+      <div class="sum-box">
+        보이는 눈의 개수 합 =
+        <span id="cardSumExpr">0</span>
+        <span class="sum-total" id="cardSum">0</span>
+        <span id="cardSumMsg" class="sum-msg"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2><span class="badge">답</span>2진수로 써 보기</h2>
+      <p>카드가 앞면이면 <strong>1</strong>, 뒷면이면 <strong>0</strong>을 칸에 쓰세요.</p>
+      <div class="answer-slots" id="cardSlots"></div>
+      <div class="input-row" style="margin-top:8px">
+        <button id="cardCheckBtn">정답 확인</button>
+        <button id="cardHintBtn" class="ghost">힌트</button>
+      </div>
+      <p class="feedback" id="cardFeedback"></p>
+    </section>
+
+  </div><!-- /page-easy -->
+
+  <!-- ================= 탭 3: 세로 나눗셈 (큰 수 16~255) ================= -->
+  <div class="page" id="page-long">
+
+    <p class="sub">큰 수는 <strong>세로 나눗셈</strong>으로 — 나머지를 직접 골라 채워 보세요</p>
+
+    <section class="card">
+      <h2><span class="badge">1</span>나머지 채우기</h2>
+
+      <div class="input-row">
+        <label for="ldInput">큰 수 (16~255)</label>
+        <input type="number" id="ldInput" min="16" max="255" value="156">
+        <button id="ldStartBtn">시작하기</button>
+        <button id="ldRandomBtn" class="ghost">무작위 문제</button>
+      </div>
+      <p class="hint-msg" id="ldMsg"></p>
+
+      <div id="ldWrap" class="hidden">
+        <p class="ld-guide">💡 나눌 수가 <strong>짝수면 나머지 0</strong>, <strong>홀수면 나머지 1</strong> 입니다.
+           각 줄의 <strong>0 또는 1</strong> 버튼을 눌러 나머지를 채우세요.</p>
+
+        <div class="ld-outer"><div class="long-div" id="ldRows"></div></div>
+
+        <p class="ld-hint" id="ldHint"></p>
+        <p class="ld-progress">채운 나머지 : <strong id="ldProgress">0 / 0</strong></p>
+      </div>
+    </section>
+
+    <section class="card" id="ldPlaySection">
+      <h2><span class="badge">2</span>순서대로 재생하기</h2>
+      <p>나머지를 모두 채우면, <strong>아래에서 위로</strong> 읽는 과정을 순서대로 보여줍니다.</p>
+      <div class="input-row">
+        <button id="ldPlayBtn" disabled>▶ 순서대로 재생</button>
+        <span id="ldPlayLock" class="check">나머지를 모두 채우면 눌 수 있습니다.</span>
+      </div>
+
+      <div class="answer-box" style="margin-top:20px">
+        <span>2진수로 나타내면</span>
+        <span class="big" id="ldBits">—</span>
+        <span class="check" id="ldCheck"></span>
+      </div>
+    </section>
+
+  </div><!-- /page-long -->
+
+</div>
+
+<script>
+/* =========================================================
+   탭 전환: 누른 버튼의 data-page 와 같은 id 를 가진 페이지만 보여준다.
+   ========================================================= */
+const tabButtons = document.querySelectorAll(".tab-btn");
+const pages      = document.querySelectorAll(".page");
+
+tabButtons.forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    // 모든 탭 버튼과 페이지에서 active 를 떼고,
+    tabButtons.forEach(function (b) { b.classList.remove("active"); });
+    pages.forEach(function (p) { p.classList.remove("active"); });
+    // 방금 누른 것에만 다시 붙인다.
+    btn.classList.add("active");
+    document.getElementById(btn.dataset.page).classList.add("active");
+    window.scrollTo(0, 0); // 탭을 바꾸면 화면 맨 위로
+  });
+});
+
+/* =========================================================
+   핵심 로직 ①: 10진수를 2로 계속 나누어 각 단계를 기록한다.
+   예) 13 → [{13÷2=6, 나머지 1}, {6÷2=3, 나머지 0},
+             {3÷2=1, 나머지 1}, {1÷2=0, 나머지 1}]
+   ========================================================= */
+function getDivisionSteps(num) {
+  const steps = [];
+  let value = num;
+  // 몫이 0이 될 때까지 반복해서 나눈다.
+  while (value > 0) {
+    const quotient  = Math.floor(value / 2); // 몫: 소수점은 버린다
+    const remainder = value % 2;             // 나머지: 항상 0 또는 1
+    steps.push({ value: value, quotient: quotient, remainder: remainder });
+    value = quotient; // 다음 단계에서는 방금 구한 몫을 다시 나눈다
+  }
+  return steps;
+}
+
+/* =========================================================
+   핵심 로직 ②: 나머지를 '아래에서 위로' 이어 붙이면 2진수가 된다.
+   = 구한 순서를 거꾸로 뒤집는 것과 같다.
+   ========================================================= */
+function toBinary(num) {
+  if (num === 0) return "0"; // 0은 예외로 그냥 0
+  const steps = getDivisionSteps(num);
+  let bits = "";
+  for (let i = steps.length - 1; i >= 0; i--) { // 마지막 단계부터 거꾸로
+    bits += steps[i].remainder;
+  }
+  return bits;
+}
+
+/* =========================================================
+   검산: 2진수의 각 자리에 자릿값(…8, 4, 2, 1)을 곱해 더하면
+   원래 10진수로 돌아온다.
+   ========================================================= */
+function makeCheckText(bits) {
+  const parts = [];
+  let sum = 0;
+  for (let i = 0; i < bits.length; i++) {
+    // 맨 왼쪽 자리의 자릿값이 가장 크다
+    const place = Math.pow(2, bits.length - 1 - i);
+    const bit = Number(bits[i]);
+    parts.push(bit + "×" + place);
+    sum += bit * place;
+  }
+  return "검산: " + parts.join(" + ") + " = " + sum;
+}
+
+/* ---------- 화면 1: 변환 과정 표 그리기 ---------- */
+const decInput    = document.getElementById("decInput");
+const inputMsg    = document.getElementById("inputMsg");
+const resultBox   = document.getElementById("result");
+const stepBody    = document.getElementById("stepBody");
+const answerBin   = document.getElementById("answerBin");
+const answerCheck = document.getElementById("answerCheck");
+let revealTimers  = []; // 단계별로 표를 보여주는 타이머 목록
+
+function clearTimers() {
+  revealTimers.forEach(clearTimeout);
+  revealTimers = [];
+}
+
+function showConversion() {
+  clearTimers();
+  const raw = decInput.value.trim();
+  const num = Number(raw);
+
+  // 입력값 확인 (0~255 사이의 정수만 허용)
+  if (raw === "" || !Number.isInteger(num) || num < 0 || num > 255) {
+    inputMsg.textContent = "0부터 255까지의 정수를 입력해 주세요.";
+    resultBox.classList.add("hidden");
+    return;
+  }
+  inputMsg.textContent = "";
+  resultBox.classList.remove("hidden");
+  stepBody.innerHTML = "";
+
+  if (num === 0) {
+    answerBin.textContent = "0";
+    answerCheck.textContent = "0은 나눌 것이 없으므로 그대로 0입니다.";
+    return;
+  }
+
+  const steps = getDivisionSteps(num);
+
+  // 표를 한 줄씩 만들고, 0.6초 간격으로 순서대로 보여준다.
+  steps.forEach(function (s, i) {
+    const tr = document.createElement("tr");
+    tr.innerHTML =
+      "<td>" + (i + 1) + "단계</td>" +
+      "<td>" + s.value + " ÷ 2</td>" +
+      "<td>" + s.quotient + "</td>" +
+      "<td class='remainder'>" + s.remainder + "</td>";
+    stepBody.appendChild(tr);
+    revealTimers.push(setTimeout(function () { tr.classList.add("show"); }, i * 600));
+  });
+
+  // 모든 단계가 나타난 다음에 정답을 보여준다.
+  const bits = toBinary(num);
+  answerBin.textContent = "—";
+  answerCheck.textContent = "";
+  revealTimers.push(setTimeout(function () {
+    answerBin.textContent = bits;
+    answerCheck.textContent = makeCheckText(bits);
+  }, steps.length * 600 + 200));
+}
+
+document.getElementById("convertBtn").addEventListener("click", showConversion);
+decInput.addEventListener("keydown", function (e) {
+  if (e.key === "Enter") showConversion(); // 엔터로도 변환
+});
+document.getElementById("resetBtn").addEventListener("click", function () {
+  clearTimers();
+  decInput.value = "";
+  inputMsg.textContent = "";
+  resultBox.classList.add("hidden");
+  decInput.focus();
+});
+
+/* ---------- 화면 2: 연습문제 3개 ---------- */
+const quizArea = document.getElementById("quizArea");
+
+// 중1 수준에 맞게 5~60 사이의 서로 다른 수 3개를 뽑는다.
+function pickQuizNumbers() {
+  const picked = [];
+  while (picked.length < 3) {
+    const n = Math.floor(Math.random() * 56) + 5; // 5 ~ 60
+    if (picked.indexOf(n) === -1) picked.push(n);
+  }
+  return picked;
+}
+
+function buildQuiz() {
+  const numbers = pickQuizNumbers();
+  quizArea.innerHTML = "";
+
+  numbers.forEach(function (n, i) {
+    const item = document.createElement("div");
+    item.className = "quiz-item";
+    item.innerHTML =
+      "<p class='quiz-q'>문제 " + (i + 1) + ") 10진수 <em>" + n + "</em> 을 2진수로 나타내시오.</p>" +
+      "<div class='quiz-row'>" +
+        "<input type='text' inputmode='numeric' placeholder='0과 1로 입력'>" +
+        "<button class='check-btn'>정답 확인</button>" +
+        "<button class='ghost hint-btn'>힌트</button>" +
+      "</div>" +
+      "<p class='feedback'></p>";
+
+    const input    = item.querySelector("input");
+    const feedback = item.querySelector(".feedback");
+    const correct  = toBinary(n); // 정답을 미리 계산해 둔다
+
+    // 정답 확인
+    function check() {
+      const typed = input.value.trim();
+      if (typed === "") {
+        feedback.className = "feedback no";
+        feedback.textContent = "답을 먼저 입력해 주세요.";
+        return;
+      }
+      if (!/^[01]+$/.test(typed)) { // 0과 1만 쓸 수 있다
+        feedback.className = "feedback no";
+        feedback.textContent = "2진수는 0과 1만 사용합니다. 다시 입력해 보세요.";
+        return;
+      }
+      if (typed === correct) {
+        feedback.className = "feedback ok";
+        feedback.innerHTML = "⭕ 정답입니다! " + n + " = " + correct +
+          "<span class='steps'>" + makeCheckText(correct) + "</span>";
+      } else {
+        feedback.className = "feedback no";
+        feedback.innerHTML = "❌ 다시 생각해 보세요. 나머지를 아래에서 위로 읽었는지 확인해 보세요." +
+          "<span class='steps'>힌트: 2진수의 자리 수는 " + correct.length + "자리입니다.</span>";
+      }
+    }
+
+    // 힌트: 나눗셈 과정을 글로 보여준다 (정답은 알려주지 않는다)
+    function showHint() {
+      const steps = getDivisionSteps(n);
+      const lines = steps.map(function (s) {
+        return s.value + "÷2=" + s.quotient + " … 나머지 " + s.remainder;
+      });
+      feedback.className = "feedback";
+      feedback.innerHTML = "💡 나누는 과정" +
+        "<span class='steps'>" + lines.join(" / ") + "<br>이 나머지들을 아래에서 위로(마지막 것부터) 읽어 보세요.</span>";
+    }
+
+    item.querySelector(".check-btn").addEventListener("click", check);
+    item.querySelector(".hint-btn").addEventListener("click", showHint);
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") check();
+    });
+
+    quizArea.appendChild(item);
+  });
+}
+
+document.getElementById("newQuizBtn").addEventListener("click", buildQuiz);
+
+
+/* 숫자 뒤에 붙는 조사를 골라 준다 (예: 13 → "을", 5 → "를")
+   끝자리를 한글로 읽었을 때 받침이 있으면 '을', 없으면 '를' 이다. */
+function eulReul(num) {
+  const hasFinalConsonant = [true, true, false, true, false, false, true, true, true, false];
+  return hasFinalConsonant[num % 10] ? "을" : "를";
+}
+
+/* =========================================================
+   탭 ② 카드로 쉽게 (작은 수 1~15)
+   원리: 8, 4, 2, 1 짜리 카드에서 앞면(=1)인 카드의 눈을 모두 더하면
+        목표 수가 된다. 그때 앞면/뒷면을 그대로 읽은 것이 2진수다.
+   ========================================================= */
+const CARD_PLACES = [8, 4, 2, 1];   // 카드의 자릿값 (큰 것부터)
+let cardUp = [false, false, false, false]; // 각 카드가 앞면인가?
+let cardGoal = 13;                  // 목표 수
+
+const cardRow      = document.getElementById("cardRow");
+const cardSlots    = document.getElementById("cardSlots");
+const cardTargetEl = document.getElementById("cardTarget");
+const cardSumExpr  = document.getElementById("cardSumExpr");
+const cardSumEl    = document.getElementById("cardSum");
+const cardSumMsg   = document.getElementById("cardSumMsg");
+const cardFeedback = document.getElementById("cardFeedback");
+
+/* 눈(점)을 개수만큼 그린다. 8개는 2줄, 4개는 2줄, 2개는 1줄, 1개는 한가운데 */
+function makeDots(count) {
+  const cols = count >= 4 ? 2 : 1; // 4개 이상은 두 칸씩 배치
+  let html = '<div class="dots" style="grid-template-columns:repeat(' + cols + ',auto)">';
+  for (let i = 0; i < count; i++) html += '<div class="dot"></div>';
+  return html + "</div>";
+}
+
+function buildCards() {
+  cardRow.innerHTML = "";
+  cardSlots.innerHTML = "";
+
+  CARD_PLACES.forEach(function (place, i) {
+    // --- 카드 ---
+    const box = document.createElement("div");
+    box.className = "bit-card";
+    box.innerHTML =
+      '<div class="place">눈 ' + place + '개</div>' +
+      '<button class="flip down" aria-label="눈 ' + place + '개 카드 뒤집기">' +
+        '<div class="flip-inner">' +
+          '<div class="face front">' + makeDots(place) + '</div>' +
+          '<div class="face back">뒷면</div>' +
+        '</div>' +
+      '</button>' +
+      '<div class="state">0</div>';
+
+    const flip = box.querySelector(".flip");
+    flip.addEventListener("click", function () {
+      cardUp[i] = !cardUp[i];                     // 앞면 ↔ 뒷면
+      flip.classList.toggle("down", !cardUp[i]);
+      box.querySelector(".state").textContent = cardUp[i] ? "1" : "0";
+      updateCardSum();
+    });
+    cardRow.appendChild(box);
+
+    // --- 답을 쓰는 칸 ---
+    const slot = document.createElement("div");
+    slot.className = "slot";
+    slot.innerHTML = '<span>' + place + '</span>' +
+                     '<input type="text" inputmode="numeric" maxlength="1" placeholder="?">';
+    cardSlots.appendChild(slot);
+  });
+}
+
+/* 앞면인 카드의 눈을 모두 더해서 목표와 비교한다 */
+function updateCardSum() {
+  let sum = 0;
+  const parts = [];
+  CARD_PLACES.forEach(function (place, i) {
+    if (cardUp[i]) { sum += place; parts.push(place); }
+  });
+
+  cardSumExpr.textContent = parts.length ? parts.join(" + ") + " =" : "(앞면인 카드가 없습니다)";
+  cardSumEl.textContent = sum;
+
+  if (sum === cardGoal) {
+    cardSumMsg.className = "sum-msg ok";
+    cardSumMsg.textContent = "⭕ 눈의 개수가 목표 수 " + cardGoal + " 과 같아졌습니다! 이제 아래 칸에 답을 써 보세요.";
+  } else if (sum > cardGoal) {
+    cardSumMsg.className = "sum-msg no";
+    cardSumMsg.textContent = "눈이 " + (sum - cardGoal) + "개 많습니다. 카드를 다시 뒤집어 보세요.";
+  } else {
+    cardSumMsg.className = "sum-msg no";
+    cardSumMsg.textContent = "눈이 " + (cardGoal - sum) + "개 더 필요합니다.";
+  }
+}
+
+/* 새 문제: 1~15 (카드 4장으로 만들 수 있는 범위) */
+function newCardGoal() {
+  cardGoal = Math.floor(Math.random() * 15) + 1;
+  cardTargetEl.textContent = cardGoal;
+  resetCards();
+}
+
+function resetCards() {
+  cardUp = [false, false, false, false];
+  cardRow.querySelectorAll(".flip").forEach(function (f) { f.classList.add("down"); });
+  cardRow.querySelectorAll(".state").forEach(function (s) { s.textContent = "0"; });
+  cardSlots.querySelectorAll("input").forEach(function (inp) { inp.value = ""; });
+  cardFeedback.textContent = "";
+  cardFeedback.className = "feedback";
+  updateCardSum();
+}
+
+/* 정답 확인: 4칸에 쓴 0/1 이 목표 수의 2진수(4자리)와 같은지 본다 */
+function checkCardAnswer() {
+  const inputs = cardSlots.querySelectorAll("input");
+  let typed = "";
+  for (const inp of inputs) {
+    const v = inp.value.trim();
+    if (v === "") {
+      cardFeedback.className = "feedback no";
+      cardFeedback.textContent = "네 칸을 모두 채워 주세요.";
+      return;
+    }
+    if (v !== "0" && v !== "1") {
+      cardFeedback.className = "feedback no";
+      cardFeedback.textContent = "2진수는 0과 1만 사용합니다.";
+      return;
+    }
+    typed += v;
+  }
+
+  const correct = toBinary(cardGoal).padStart(4, "0"); // 4자리로 맞춘다 (예: 5 → 0101)
+  if (typed === correct) {
+    const used  = CARD_PLACES.filter(function (p, i) { return correct[i] === "1"; });
+    const plain = toBinary(cardGoal); // 앞의 0을 뺀 표기
+    // 앞에 0이 붙은 경우에만 짧은 표기를 함께 알려 준다
+    const extra = (plain !== correct) ? " (앞의 0은 빼고 " + plain + " 이라고도 씁니다.)" : "";
+    cardFeedback.className = "feedback ok";
+    cardFeedback.innerHTML = "⭕ 정답입니다! " + used.join(" + ") + " = " + cardGoal +
+      "<span class='steps'>그래서 " + cardGoal + eulReul(cardGoal) + " 2진수로 쓰면 " +
+      correct + " 입니다." + extra + "</span>";
+  } else {
+    cardFeedback.className = "feedback no";
+    cardFeedback.innerHTML = "❌ 다시 확인해 보세요." +
+      "<span class='steps'>앞면인 카드는 1, 뒷면인 카드는 0 입니다. 카드 아래에 적힌 숫자와 같은지 비교해 보세요.</span>";
+  }
+}
+
+document.getElementById("cardNewBtn").addEventListener("click", newCardGoal);
+document.getElementById("cardResetBtn").addEventListener("click", resetCards);
+document.getElementById("cardCheckBtn").addEventListener("click", checkCardAnswer);
+document.getElementById("cardHintBtn").addEventListener("click", function () {
+  cardFeedback.className = "feedback";
+  cardFeedback.innerHTML = "💡 큰 카드부터 살펴보세요." +
+    "<span class='steps'>눈 8개 카드를 뒤집었을 때 목표 수보다 커지면 다시 뒷면으로 두고, " +
+    "커지지 않으면 앞면으로 남겨 둡니다. 그다음 4개, 2개, 1개 카드를 같은 방법으로 확인합니다.</span>";
+});
+cardSlots.addEventListener("keydown", function (e) {
+  if (e.key === "Enter") checkCardAnswer(); // 엔터로도 채점
+});
+
+
+/* =========================================================
+   탭 ③ 세로 나눗셈 (큰 수 16~255)
+   학생이 각 줄의 나머지를 0 / 1 버튼으로 직접 고르고,
+   모두 맞히면 아래에서 위로 순서대로 재생해 준다.
+   ========================================================= */
+const ldInput    = document.getElementById("ldInput");
+const ldMsg      = document.getElementById("ldMsg");
+const ldWrap     = document.getElementById("ldWrap");
+const ldRows     = document.getElementById("ldRows");
+const ldHint     = document.getElementById("ldHint");
+const ldProgress = document.getElementById("ldProgress");
+const ldPlayBtn  = document.getElementById("ldPlayBtn");
+const ldPlayLock = document.getElementById("ldPlayLock");
+const ldBits     = document.getElementById("ldBits");
+const ldCheck    = document.getElementById("ldCheck");
+
+let ldSteps  = [];   // 현재 문제의 나눗셈 단계
+let ldSolved = 0;    // 맞힌 나머지 개수
+let ldTimers = [];   // 재생용 타이머
+
+function clearLdTimers() {
+  ldTimers.forEach(clearTimeout);
+  ldTimers = [];
+}
+
+function buildLongDivision() {
+  clearLdTimers();
+  const raw = ldInput.value.trim();
+  const num = Number(raw);
+
+  if (raw === "" || !Number.isInteger(num) || num < 16 || num > 255) {
+    ldMsg.textContent = "16부터 255까지의 정수를 입력해 주세요.";
+    ldWrap.classList.add("hidden");
+    return;
+  }
+  ldMsg.textContent = "";
+  ldWrap.classList.remove("hidden");
+
+  ldSteps  = getDivisionSteps(num);
+  ldSolved = 0;
+  ldRows.innerHTML = "";
+  ldHint.textContent = "";
+  ldBits.textContent = "—";
+  ldCheck.textContent = "";
+  ldPlayBtn.disabled = true;
+  ldPlayBtn.textContent = "▶ 순서대로 재생"; // 새 문제이므로 버튼 글자도 되돌린다
+  ldPlayLock.textContent = "나머지를 모두 채우면 누를 수 있습니다.";
+  updateLdProgress();
+
+  // 세로 나눗셈 한 줄씩:  2 ) 156 … [0][1]   (몫 78)
+  ldSteps.forEach(function (s, i) {
+    const row = document.createElement("div");
+    row.className = "ld-row";
+    row.innerHTML =
+      '<span class="ld-divisor">2</span>' +
+      '<span class="ld-bar">)</span>' +
+      '<span class="ld-value">' + s.value + '</span>' +
+      '<span class="ld-sep">… 나머지</span>' +
+      '<span class="ld-pick"><button data-d="0">0</button><button data-d="1">1</button></span>' +
+      '<span class="ld-quotient">(몫 ' + s.quotient + ')</span>';
+
+    const pick = row.querySelector(".ld-pick");
+    pick.addEventListener("click", function (e) {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const chosen = Number(btn.dataset.d);
+
+      if (chosen === s.remainder) {
+        // 맞았으면 그 줄을 초록색 숫자로 굳힌다
+        pick.outerHTML = '<span class="ld-done">' + s.remainder + '</span>';
+        ldSolved++;
+        ldHint.textContent = "";
+        updateLdProgress();
+        if (ldSolved === ldSteps.length) {
+          ldPlayBtn.disabled = false;
+          ldPlayLock.textContent = "이제 재생 버튼을 눌러 보세요!";
+          ldHint.textContent = "";
+        }
+      } else {
+        btn.classList.add("wrong");
+        const evenOdd = (s.value % 2 === 0) ? "짝수" : "홀수";
+        ldHint.textContent = s.value + " 은(는) " + evenOdd + "입니다. 2로 나눈 나머지를 다시 생각해 보세요.";
+      }
+    });
+
+    ldRows.appendChild(row);
+  });
+}
+
+function updateLdProgress() {
+  ldProgress.textContent = ldSolved + " / " + ldSteps.length;
+}
+
+/* 재생: 맨 아래 줄(마지막 나머지)부터 위로 올라가며 한 자리씩 이어 붙인다 */
+function playLongDivision() {
+  clearLdTimers();
+  const rows = ldRows.querySelectorAll(".ld-row");
+  ldBits.textContent = "";
+  ldCheck.textContent = "";
+  ldPlayBtn.disabled = true;
+
+  let bits = "";
+  let order = 0;
+  for (let i = ldSteps.length - 1; i >= 0; i--) { // 아래에서 위로
+    const row = rows[i];
+    const digit = ldSteps[i].remainder;
+    ldTimers.push(setTimeout(function () {
+      rows.forEach(function (r) { r.classList.remove("playing"); });
+      row.classList.add("playing");     // 지금 읽는 줄을 노랗게
+      bits += digit;
+      ldBits.textContent = bits;
+    }, order * 800));
+    order++;
+  }
+
+  // 끝나면 강조를 지우고 검산을 보여준다
+  ldTimers.push(setTimeout(function () {
+    rows.forEach(function (r) { r.classList.remove("playing"); });
+    ldCheck.textContent = makeCheckText(bits);
+    ldPlayBtn.disabled = false;
+    ldPlayBtn.textContent = "▶ 다시 재생";
+  }, order * 800 + 400));
+}
+
+document.getElementById("ldStartBtn").addEventListener("click", buildLongDivision);
+document.getElementById("ldRandomBtn").addEventListener("click", function () {
+  ldInput.value = Math.floor(Math.random() * 240) + 16; // 16 ~ 255
+  buildLongDivision();
+});
+ldInput.addEventListener("keydown", function (e) {
+  if (e.key === "Enter") buildLongDivision();
+});
+ldPlayBtn.addEventListener("click", playLongDivision);
+
+
+// ===== 처음 열었을 때 준비 상태 =====
+buildQuiz();
+showConversion();      // 탭 ①: 13의 변환 과정을 예시로 보여준다
+buildCards();          // 탭 ②: 카드 4장 만들기
+updateCardSum();
+buildLongDivision();   // 탭 ③: 156 의 세로 나눗셈 준비
+</script>
+</body>
+</html>
