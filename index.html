@@ -1,1065 +1,1822 @@
-<!DOCTYPE html>
+<!doctype html>
+<!--
+  k-평균 알고리즘 군집화 시뮬레이터
+  고등학교 «데이터과학» 3단원 군집 분석 · 성취기준 [12데과03-03]
+
+  버전 2026-07-30
+  단일 HTML 파일. 외부 라이브러리·CDN·빌드 도구를 쓰지 않는다.
+  인터넷 없는 환경에서 이 파일만 더블클릭하면 그대로 동작한다.
+  화면은 프로젝터 1280×720에서 스크롤 없이 보이도록 맞췄다.
+-->
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>10진수 → 2진수 변환 과정 익히기</title>
+<meta name="viewport" content="width=1280">
+<title>k-평균 알고리즘 군집화 시뮬레이터</title>
+<meta name="description" content="고등학교 데이터과학 k-평균 군집화 시뮬레이터 — 할당과 중심점 재설정을 단계별로 보여줍니다.">
+<meta name="color-scheme" content="light">
 <style>
-  /* ===== 교실 TV·전자칠판에서 잘 보이도록 글씨와 버튼을 크게 ===== */
-  :root {
-    --bg: #eef3fa;
-    --card: #ffffff;
-    --line: #c9d6e8;
-    --ink: #16233a;
-    --blue: #1d4ed8;
-    --blue-soft: #dbe6ff;
-    --red: #d92626;
-    --red-soft: #ffe2e2;
-    --green: #157f3d;
-    --green-soft: #dcf6e5;
+  /* ══════════════════════════════════════════════════════════════
+     디자인 토큰
+     원칙: 채도 있는 색은 '군집'만 갖는다.
+           크롬(배너·버튼·탭)은 잉크 네이비 단색 — 군집 색과 절대 안 겹친다.
+     ══════════════════════════════════════════════════════════════ */
+  :root{
+    --ground:#E7EBF1;      /* 차가운 슬레이트 바탕 (파랑 쪽으로 살짝 기운 중성) */
+    --surface:#FFFFFF;
+    --surface2:#F3F6FA;
+    --ink:#141C2E;
+    --ink2:#4A5A72;
+    --ink3:#8494A8;
+    --hair:#D4DBE5;
+    --chrome:#16203A;      /* 유일한 크롬 색 */
+    --chrome2:#2B3854;
+    --good:#0E7A5F;        /* 수렴 완료 */
+    --warn:#8A5A00;
+    --mono:"Consolas","DejaVu Sans Mono","D2Coding","Courier New",monospace;
+    --sans:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",sans-serif;
   }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    padding: 24px 16px 64px;
-    background: var(--bg);
-    color: var(--ink);
-    font-family: "Malgun Gothic", "맑은 고딕", sans-serif;
-    font-size: clamp(18px, 2.1vw, 24px);
-    line-height: 1.6;
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;overflow:hidden;}
+  body{
+    background:var(--ground); color:var(--ink); font-family:var(--sans);
+    display:flex; flex-direction:column;
   }
-  .wrap { max-width: 1100px; margin: 0 auto; }
+  :focus-visible{outline:3px solid var(--chrome); outline-offset:2px;}
 
-  h1 {
-    text-align: center;
-    font-size: clamp(30px, 4vw, 50px);
-    margin: 0 0 6px;
-    color: var(--blue);
+  /* ══ 상단 배너 ══ */
+  #banner{
+    flex:0 0 auto; background:var(--surface);
+    border-bottom:1px solid var(--hair);
+    box-shadow:0 1px 0 rgba(20,28,46,.04);
+    padding:8px 18px 9px; display:flex; align-items:center; gap:18px;
   }
-  .sub { text-align: center; margin: 0 0 28px; color: #4a5a76; }
+  #stageBox{display:flex; align-items:center; gap:11px; min-width:0;}
+  #stageNum{
+    flex:0 0 auto; width:38px; height:38px; border-radius:10px;
+    background:var(--chrome); color:#fff;
+    font-family:var(--mono); font-size:20px; font-weight:700;
+    display:flex; align-items:center; justify-content:center;
+  }
+  #stageTxt{min-width:0;}
+  #stageTitle{
+    font-size:27px; font-weight:800; letter-spacing:-.6px; line-height:1.1;
+    white-space:nowrap;
+  }
+  #stageHint{font-size:14px; color:var(--ink2); margin-top:2px; line-height:1.3;}
+  #banner.done #stageNum{background:var(--good);}
+  #banner.done #stageTitle{color:var(--good);}
 
-  /* ===== 탭 ===== */
-  .tabs {
-    display: flex;
-    gap: 12px;
-    margin-bottom: 26px;
-    border-bottom: 6px solid var(--blue);
+  /* 교과서 〈군집화 과정〉 스테퍼 */
+  #rail{
+    display:flex; align-items:stretch; margin:0 0 0 auto; padding:0;
+    list-style:none; flex-shrink:0; gap:0;
   }
-  .tab-btn {
-    flex: 1;
-    background: #fff;
-    color: var(--blue);
-    border: 3px solid var(--line);
-    border-bottom: none;
-    border-radius: 16px 16px 0 0;
-    padding: 16px 8px;
-    font-size: clamp(16px, 1.9vw, 26px);
+  #rail li{
+    display:flex; align-items:center; gap:6px;
+    padding:6px 10px; border-radius:8px;
+    font-size:11.5px; line-height:1.25; color:var(--ink3);
+    background:var(--surface2); border:1px solid transparent;
+    white-space:nowrap;
   }
-  .tab-btn.active {
-    background: var(--blue);
-    color: #fff;
-    border-color: var(--blue);
+  #rail li b{
+    font-family:var(--mono); font-size:12px; font-weight:700;
+    width:19px; height:19px; border-radius:5px; flex:0 0 auto;
+    background:#DCE2EC; color:var(--ink3);
+    display:flex; align-items:center; justify-content:center;
   }
-  /* 선택된 탭의 내용만 보여준다 */
-  .page { display: none; }
-  .page.active { display: block; }
+  #rail li.on{background:var(--chrome); color:#fff; border-color:var(--chrome);}
+  #rail li.on b{background:rgba(255,255,255,.22); color:#fff;}
+  #rail li.fin{background:var(--good); color:#fff; border-color:var(--good);}
+  #rail li.fin b{background:rgba(255,255,255,.24); color:#fff;}
+  #rail .arw{
+    background:none; color:#B6C0CE; font-size:13px; padding:0 3px;
+    align-self:center;
+  }
+  #rail .arw.loop{color:var(--chrome); font-weight:800; font-size:15px;}
 
-  .card {
-    background: var(--card);
-    border: 3px solid var(--line);
-    border-radius: 18px;
-    padding: 24px 26px 30px;
-    margin-bottom: 26px;
-  }
-  .card h2 {
-    font-size: clamp(24px, 2.8vw, 34px);
-    margin: 0 0 18px;
-    padding-bottom: 10px;
-    border-bottom: 3px dashed var(--line);
-  }
-  .badge {
-    display: inline-block;
-    background: var(--blue);
-    color: #fff;
-    border-radius: 999px;
-    padding: 2px 16px;
-    margin-right: 10px;
-    font-size: 0.8em;
-  }
-
-  /* ===== 입력 영역 ===== */
-  .input-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 14px;
-  }
-  input[type="number"], input[type="text"] {
-    font-family: inherit;
-    font-size: clamp(24px, 3vw, 38px);
-    font-weight: bold;
-    padding: 10px 16px;
-    width: 200px;
-    border: 3px solid var(--blue);
-    border-radius: 12px;
-    text-align: center;
-    color: var(--blue);
-  }
-  button {
-    font-family: inherit;
-    font-size: clamp(19px, 2.2vw, 26px);
-    font-weight: bold;
-    padding: 12px 28px;
-    border: none;
-    border-radius: 12px;
-    background: var(--blue);
-    color: #fff;
-    cursor: pointer;
-  }
-  button:hover { filter: brightness(1.12); }
-  button.ghost {
-    background: #fff;
-    color: var(--blue);
-    border: 3px solid var(--blue);
-  }
-  .hint-msg { margin-top: 12px; color: var(--red); font-weight: bold; min-height: 1.6em; }
-
-  /* ===== 나눗셈 과정 표 ===== */
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-top: 22px;
-    font-size: clamp(19px, 2.3vw, 28px);
-  }
-  th, td {
-    border: 2px solid var(--line);
-    padding: 12px 8px;
-    text-align: center;
-  }
-  th { background: var(--blue-soft); color: var(--blue); }
-  td.remainder {
-    background: var(--red-soft);
-    color: var(--red);
-    font-weight: bold;
-    font-size: 1.25em;
-  }
-  /* 표의 각 줄이 한 단계씩 나타나는 효과 */
-  tbody tr {
-    opacity: 0;
-    transform: translateY(-10px);
-    transition: opacity .35s, transform .35s;
-  }
-  tbody tr.show { opacity: 1; transform: none; }
-
-  .arrow-note {
-    margin-top: 16px;
-    padding: 12px 18px;
-    background: var(--red-soft);
-    border-left: 10px solid var(--red);
-    border-radius: 8px;
-    color: var(--red);
-    font-weight: bold;
-  }
-  .answer-box {
-    margin-top: 18px;
-    padding: 20px;
-    background: var(--green-soft);
-    border: 3px solid var(--green);
-    border-radius: 14px;
-    text-align: center;
-  }
-  .answer-box .big {
-    display: block;
-    font-size: clamp(34px, 5vw, 62px);
-    font-weight: bold;
-    color: var(--green);
-    letter-spacing: 6px;
-    margin: 6px 0;
-  }
-  .check { color: #33506f; font-size: 0.92em; }
-  .hidden { display: none; }
-
-  /* ===== 연습문제 ===== */
-  .quiz-item {
-    border: 3px solid var(--line);
-    border-radius: 14px;
-    padding: 18px 20px;
-    margin-bottom: 18px;
-  }
-  .quiz-q { font-weight: bold; margin-bottom: 12px; }
-  .quiz-q em { color: var(--blue); font-size: 1.35em; font-style: normal; }
-  .quiz-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-  .quiz-row input { width: 210px; font-size: clamp(22px, 2.6vw, 32px); }
-  .feedback { margin-top: 12px; font-weight: bold; min-height: 1.6em; }
-  .feedback.ok { color: var(--green); }
-  .feedback.no { color: var(--red); }
-  .feedback .steps {
-    display: block;
-    margin-top: 8px;
-    color: #33506f;
-    font-weight: normal;
-    font-size: 0.9em;
+  /* ══ 본문 ══ */
+  #main{flex:1 1 auto; display:flex; min-height:0; padding:10px; gap:10px;}
+  #plotWrap{
+    flex:1 1 auto; min-width:0; background:var(--surface);
+    border:1px solid var(--hair); border-radius:14px; padding:6px;
+    box-shadow:0 1px 3px rgba(20,28,46,.06); display:flex; position:relative;
   }
 
-  /* ===== 탭 ②: 카드 뒤집기 ===== */
-  .target-num {
-    font-size: clamp(34px, 4.4vw, 58px);
-    color: var(--red);
-    background: var(--red-soft);
-    border-radius: 14px;
-    padding: 2px 24px;
+  /* ══ 개념 정리 — 산점도 위에 덮어 띄운다 ══ */
+  #concept{
+    position:absolute; inset:0; background:var(--surface);
+    border-radius:13px; display:flex; flex-direction:column; z-index:5;
   }
-  .card-row {
-    display: flex;
-    justify-content: center;
-    gap: clamp(10px, 1.8vw, 24px);
-    flex-wrap: wrap;
-    margin: 26px 0 10px;
+  #concept[hidden]{display:none;}
+  #cHead{
+    flex:0 0 auto; display:flex; align-items:center; gap:12px;
+    padding:9px 14px; border-bottom:1px solid var(--hair); background:var(--surface2);
+    border-radius:13px 13px 0 0;
   }
-  .bit-card { text-align: center; }
-  .bit-card .place {
-    font-size: clamp(17px, 2vw, 24px);
-    font-weight: bold;
-    color: var(--blue);
-    margin-bottom: 8px;
+  #cTabs{display:flex; gap:5px;}
+  #cTabs button{
+    font-family:var(--sans); font-size:14.5px; font-weight:700; cursor:pointer;
+    padding:8px 15px; border-radius:9px; border:1px solid var(--hair);
+    background:var(--surface); color:var(--ink2);
   }
-  /* 카드 뒤집기: 겉을 3D로 만들고 안쪽을 180도 돌린다 */
-  .flip {
-    width: clamp(96px, 12vw, 150px);
-    height: clamp(130px, 16vw, 200px);
-    perspective: 900px;
-    cursor: pointer;
-    background: none;
-    padding: 0;
-    border: none;
+  #cTabs button[aria-selected="true"]{
+    background:var(--chrome); border-color:var(--chrome); color:#fff;
   }
-  .flip-inner {
-    position: relative;
-    width: 100%;
-    height: 100%;
-    transform-style: preserve-3d;
-    transition: transform .5s;
+  #cClose{margin-left:auto;}
+  #cSub{
+    flex:0 0 auto; display:flex; align-items:baseline; gap:11px;
+    padding:9px 16px 5px;
   }
-  .flip.down .flip-inner { transform: rotateY(180deg); } /* 뒷면 = 0 */
-  .face {
-    position: absolute;
-    inset: 0;
-    backface-visibility: hidden;
-    border-radius: 16px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  #cStep{
+    flex:0 0 auto; font-family:var(--mono); font-size:12.5px; font-weight:700;
+    background:#E3EAF6; color:var(--chrome); padding:3px 8px; border-radius:6px;
   }
-  .face.front { background: #fff; border: 4px solid var(--blue); }
-  .face.back {
-    background: #6b7c94;
-    border: 4px solid #4b5b70;
-    color: #fff;
-    font-size: clamp(30px, 4vw, 52px);
-    font-weight: bold;
-    transform: rotateY(180deg);
+  #cTitle{font-size:22px; font-weight:800; letter-spacing:-.4px; min-width:0;}
+  #cTitle.done{color:var(--good);}
+  #cSrc{
+    font-size:11.5px; color:var(--ink3); font-family:var(--mono);
+    margin-left:auto; flex:0 0 auto; white-space:nowrap;
   }
-  /* 카드 눈(점) */
-  .dots { display: grid; gap: clamp(5px, 0.8vw, 10px); }
-  .dot {
-    width: clamp(17px, 2.2vw, 28px);
-    height: clamp(17px, 2.2vw, 28px);
-    border-radius: 50%;
-    background: var(--red);
+  #cBody{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; padding:0 16px;}
+  #cSvg{flex:1 1 auto; min-height:0; width:100%;}
+  #cText{
+    flex:0 0 auto; margin:4px 0 0; font-size:16px; line-height:1.55; color:var(--ink);
+    max-width:64ch;
   }
-  .bit-card .state {
-    margin-top: 8px;
-    font-size: clamp(17px, 2vw, 24px);
-    font-weight: bold;
-    color: #4a5a76;
+  #cText b{background:#E3EAF6; padding:0 3px; border-radius:3px;}
+  #cFoot{
+    flex:0 0 auto; display:flex; align-items:center; gap:8px;
+    padding:9px 16px 11px; border-top:1px solid var(--hair);
+  }
+  #cNav{display:flex; align-items:center; gap:8px; flex:1 1 auto;}
+  #cNav[hidden]{display:none;}
+  #cDots{display:flex; gap:6px; margin:0 auto;}
+  #cDots i{
+    width:9px; height:9px; border-radius:50%; background:#D4DBE5; cursor:pointer;
+    display:block;
+  }
+  #cDots i.on{background:var(--chrome); transform:scale(1.25);}
+  #cRun{display:flex; gap:6px; flex:1 1 auto; justify-content:flex-end;}
+  #cRun[hidden]{display:none;}
+  #cRunNext{background:var(--chrome); border-color:var(--chrome); color:#fff;}
+  #cRunNext:hover{background:var(--chrome2);}
+  #plot{width:100%; height:100%;}
+  #plot text{font-family:var(--sans);}
+  #plot .tick{font-family:var(--mono);}
+
+  /* ══ 오른쪽 패널 ══ */
+  #panel{
+    flex:0 0 500px; min-height:0; display:flex; flex-direction:column; gap:9px;
   }
 
-  .sum-box {
-    margin-top: 18px;
-    padding: 16px 20px;
-    background: var(--blue-soft);
-    border-radius: 14px;
-    font-size: clamp(19px, 2.3vw, 28px);
-    font-weight: bold;
-    color: var(--blue);
-    text-align: center;
+  /* 탭 */
+  #tabs{display:flex; gap:4px; flex:0 0 auto;}
+  #tabs button{
+    flex:1 1 0; font-family:var(--sans); font-size:14px; font-weight:700;
+    padding:9px 4px 8px; border:1px solid var(--hair); border-radius:10px 10px 0 0;
+    background:var(--surface2); color:var(--ink2); cursor:pointer;
+    border-bottom:3px solid transparent;
   }
-  .sum-total {
-    display: inline-block;
-    min-width: 2.4em;
-    background: #fff;
-    border: 3px solid var(--blue);
-    border-radius: 10px;
-    padding: 0 12px;
-    margin-left: 8px;
+  #tabs button[aria-selected="true"]{
+    background:var(--surface); color:var(--ink);
+    border-bottom-color:var(--chrome);
   }
-  .sum-msg { display: block; margin-top: 8px; font-size: 0.85em; }
-  .sum-msg.ok { color: var(--green); }
-  .sum-msg.no { color: var(--red); }
+  #tabs button:hover{background:var(--surface);}
 
-  /* 답 쓰는 칸 */
-  .answer-slots {
-    display: flex;
-    justify-content: center;
-    gap: clamp(8px, 1.4vw, 18px);
-    margin: 20px 0;
-    flex-wrap: wrap;
+  .pane{
+    flex:1 1 auto; min-height:0; background:var(--surface);
+    border:1px solid var(--hair); border-radius:0 0 14px 14px; border-top:none;
+    padding:11px 13px; overflow-y:auto;
   }
-  .slot { text-align: center; }
-  .slot span {
-    display: block;
-    font-size: clamp(15px, 1.7vw, 21px);
-    color: var(--blue);
-    font-weight: bold;
-    margin-bottom: 6px;
+  .pane[hidden]{display:none;}
+
+  h3{
+    margin:0 0 7px; font-size:11px; font-weight:800; color:var(--ink3);
+    letter-spacing:1.4px; text-transform:uppercase;
   }
-  .slot input {
-    width: clamp(60px, 8vw, 100px);
-    font-size: clamp(28px, 4vw, 48px);
-    padding: 6px 0;
+  h3+h3, .grp+.grp{margin-top:13px;}
+
+  /* 버튼 */
+  .btnRow{display:flex; gap:6px;}
+  button.act{
+    font-family:var(--sans); font-size:15px; font-weight:700;
+    padding:11px 10px; border-radius:9px; cursor:pointer; flex:1 1 0;
+    border:1px solid var(--chrome); background:var(--chrome); color:#fff;
+  }
+  button.act.sec{background:var(--surface); color:var(--chrome);}
+  button.act.stop{background:var(--warn); border-color:var(--warn);}
+  button.act:hover{background:var(--chrome2); border-color:var(--chrome2); color:#fff;}
+  button.act.stop:hover{filter:brightness(1.12); background:var(--warn);}
+  button.act:active{transform:translateY(1px);}
+  button.mini{
+    font-family:var(--sans); font-size:13px; font-weight:700; cursor:pointer;
+    padding:7px 10px; border-radius:8px;
+    border:1px solid var(--hair); background:var(--surface2); color:var(--ink);
+  }
+  button.mini:hover{background:#E8EDF4;}
+
+  /* 슬라이더 행 */
+  .ctl{display:flex; align-items:center; gap:9px; font-size:13.5px; margin-top:8px;}
+  .ctl .cl{color:var(--ink2); white-space:nowrap;}
+  .ctl input[type=range]{
+    flex:1 1 auto; min-width:0; height:20px; accent-color:var(--chrome);
+  }
+  .ctl .cv{
+    font-family:var(--mono); font-size:14px; font-weight:700;
+    min-width:56px; text-align:right; white-space:nowrap;
   }
 
-  /* ===== 탭 ③: 세로 나눗셈 ===== */
-  .ld-guide {
-    padding: 14px 18px;
-    background: var(--blue-soft);
-    border-left: 10px solid var(--blue);
-    border-radius: 8px;
-    color: var(--blue);
-    font-weight: bold;
+  /* 군집 표 */
+  table{width:100%; border-collapse:collapse;}
+  .ctab th{
+    font-size:10.5px; color:var(--ink3); font-weight:800; letter-spacing:.6px;
+    text-align:right; padding:0 4px 5px; border-bottom:1px solid var(--hair);
   }
-  .long-div {
-    margin: 24px auto 10px;
-    display: inline-block;
-    text-align: left;
+  .ctab th:first-child{text-align:left;}
+  .ctab td{
+    padding:5px 4px; text-align:right; font-family:var(--mono);
+    font-size:14.5px; font-variant-numeric:tabular-nums;
   }
-  .ld-outer { text-align: center; }
-  .ld-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 12px;
-    border-radius: 10px;
-    font-size: clamp(20px, 2.5vw, 32px);
-    font-family: Consolas, "D2Coding", monospace;
-    transition: background .2s;
+  .ctab td:first-child{text-align:left; font-family:var(--sans); font-weight:700; font-size:13.5px;}
+  .ctab tbody tr+tr td{border-top:1px solid #EDF1F6;}
+  .chip{
+    display:inline-block; width:13px; height:13px; border-radius:4px;
+    margin-right:6px; vertical-align:-2px; box-shadow:inset 0 0 0 1px rgba(0,0,0,.22);
   }
-  .ld-row.playing { background: #fff3bf; }
-  .ld-divisor { color: var(--blue); font-weight: bold; }
-  .ld-bar {
-    color: var(--blue);
-    font-weight: bold;
-    border-left: 4px solid var(--blue);
-    padding-left: 6px;
-  }
-  .ld-value { min-width: 3.4em; text-align: right; font-weight: bold; }
-  .ld-sep { color: #8b9bb4; }
-  .ld-quotient { font-size: 0.72em; color: #6a7c96; margin-left: 6px; }
+  .bar{height:5px; border-radius:3px; background:#E4E9F0; overflow:hidden; margin-top:3px;}
+  .bar i{display:block; height:100%; border-radius:3px;}
+  .zero{color:var(--warn); font-family:var(--sans)!important; font-size:12px!important; font-weight:700;}
 
-  /* 나머지 고르는 버튼 */
-  .ld-pick { display: flex; gap: 6px; }
-  .ld-pick button {
-    width: 2em;
-    padding: 4px 0;
-    font-size: 0.9em;
-    background: #fff;
-    color: var(--blue);
-    border: 3px solid var(--blue);
-    border-radius: 8px;
+  /* 단계 기록 — 한 번 실행할 때마다 무슨 일이 있었는지 쌓인다 */
+  /* 높이를 고정한다 — 기록이 쌓일 때 아래 내용이 밀려 움직이면 시연이 산만해진다 */
+  #logList{
+    height:166px; overflow-y:auto; border:1px solid var(--hair);
+    border-radius:9px; background:var(--surface2); padding:4px;
   }
-  .ld-pick button.wrong {
-    background: var(--red-soft);
-    color: var(--red);
-    border-color: var(--red);
+  #logList:empty::after{
+    content:'[한 단계 실행]을 누르면 단계가 기록됩니다.';
+    display:block; padding:12px 6px; font-size:12px; color:var(--ink3); text-align:center;
   }
-  .ld-done {
-    background: var(--green-soft);
-    color: var(--green);
-    border: 3px solid var(--green);
-    border-radius: 8px;
-    font-weight: bold;
-    padding: 2px 16px;
+  .logRow{
+    display:flex; align-items:flex-start; gap:7px; padding:4px 5px;
+    border-radius:7px;
   }
-  .ld-progress {
-    text-align: center;
-    font-size: clamp(19px, 2.2vw, 27px);
+  .logRow+.logRow{margin-top:2px;}
+  .logRow.live{background:#fff; box-shadow:inset 0 0 0 1px var(--hair);}
+  .logN{
+    flex:0 0 auto; width:19px; height:19px; border-radius:5px; margin-top:1px;
+    background:var(--chrome); color:#fff; font-family:var(--mono);
+    font-size:11.5px; font-weight:700; display:flex;
+    align-items:center; justify-content:center;
   }
-  .ld-progress strong { color: var(--blue); }
-  .ld-hint { color: var(--red); font-weight: bold; min-height: 1.6em; text-align: center; }
-  button:disabled { background: #b6c2d4; cursor: not-allowed; }
+  .logN.ok{background:var(--good);}
+  .logT{flex:1 1 auto; min-width:0; font-size:12.5px; font-weight:700; line-height:1.3;}
+  .logT em{
+    display:block; font-style:normal; font-weight:400;
+    font-size:11.5px; color:var(--ink2); line-height:1.35;
+  }
+  .logS{
+    flex:0 0 auto; font-family:var(--mono); font-size:11px; color:var(--ink3);
+    text-align:right; line-height:1.35; white-space:nowrap;
+  }
+  .logS b{display:block; color:var(--good);}
+
+  /* 지표 푸터 (항상 보임) */
+  #metrics{
+    flex:0 0 auto; background:var(--surface); border:1px solid var(--hair);
+    border-radius:12px; padding:9px 12px; display:flex; align-items:center; gap:12px;
+  }
+  .mBox{flex:0 0 auto;}
+  .mBox .ml{font-size:10.5px; color:var(--ink3); font-weight:800; letter-spacing:1px;}
+  .mBox .mv{
+    font-family:var(--mono); font-size:26px; font-weight:700; line-height:1.1;
+    font-variant-numeric:tabular-nums;
+  }
+  .mBox .ms{font-family:var(--mono); font-size:11px; color:var(--ink3); line-height:1.3;}
+  .mBox .ms b{color:var(--good);}
+  #mSseBox{flex:1 1 auto; min-width:0; border-left:1px solid #EDF1F6; padding-left:12px;}
+  #spark{flex:0 0 auto; width:132px; height:44px;}
+
+  /* 공식 */
+  #formula{
+    flex:0 0 auto; background:var(--chrome); color:#DCE4F2;
+    border-radius:12px; padding:8px 12px;
+  }
+  #formula .ttl{font-size:11px; font-weight:800; letter-spacing:.7px; color:#9BAFCE;}
+  #formula .eq{
+    display:block; margin:3px 0 2px; font-family:var(--mono);
+    font-size:16px; font-weight:700; color:#fff;
+  }
+  #formula .leg{font-size:11.5px; line-height:1.45; color:#A7B8D4;}
+
+  /* 데이터 탭 */
+  .note{font-size:12px; color:var(--ink2); line-height:1.5; margin:0 0 8px;}
+  .note code{font-family:var(--mono); background:var(--surface2); padding:1px 4px; border-radius:4px;}
+  /* 데이터 탭은 표가 남는 높이를 전부 차지하고, 표 안에서만 스크롤된다.
+     :not([hidden])을 붙여야 .pane[hidden]{display:none}을 특이도로 덮어쓰지 않는다. */
+  #pane-data:not([hidden]){display:flex; flex-direction:column; overflow:hidden;}
+  #pane-data .grp{display:flex; flex-direction:column; min-height:0; flex:1 1 auto;}
+  #dtabWrap{flex:1 1 auto; min-height:90px; overflow-y:auto;
+            border:1px solid var(--hair); border-radius:9px;}
+  .dtab{font-size:13px;}
+  .dtab thead th{
+    position:sticky; top:0; background:var(--surface2); z-index:1;
+    font-size:10.5px; color:var(--ink2); font-weight:800; letter-spacing:.5px;
+    text-align:right; padding:6px 7px; border-bottom:1px solid var(--hair);
+  }
+  .dtab thead th:first-child{text-align:left;}
+  .dtab td{
+    padding:3px 7px; text-align:right; font-family:var(--mono);
+    font-size:13px; font-variant-numeric:tabular-nums; border-top:1px solid #EFF2F7;
+  }
+  .dtab td:first-child{text-align:left;}
+  .dtab tbody tr{cursor:default;}
+  .dtab tbody tr.hi{background:#E9EEF6;}
+  #csvIn{
+    width:100%; height:74px; font-family:var(--mono); font-size:12px;
+    border:1px solid var(--hair); border-radius:9px; padding:7px 8px;
+    resize:vertical; color:var(--ink); background:var(--surface2);
+  }
+  #csvMsg{font-size:12px; line-height:1.45; margin-top:7px; min-height:17px;}
+  #csvMsg.err{color:#9B1B4A; font-weight:700;}
+  #csvMsg.ok{color:var(--good); font-weight:700;}
+  .axInfo{
+    font-family:var(--mono); font-size:11.5px; color:var(--ink3);
+    margin-top:6px; line-height:1.5;
+  }
+  /* 축으로 쓸 열 고르기 (열이 3개 이상인 CSV) */
+  #colPick{
+    display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:9px;
+    padding:9px; border:1px solid var(--hair); border-radius:9px;
+    background:var(--surface2);
+  }
+  #colPick[hidden]{display:none;}
+  #colPick label{
+    display:flex; align-items:center; gap:6px; min-width:0;
+    font-size:12px; font-weight:700; color:var(--ink2); white-space:nowrap;
+  }
+  #colPick label.wide{grid-column:1 / -1;}
+  #colPick select{
+    flex:1 1 auto; min-width:0; font-family:var(--sans); font-size:12.5px;
+    padding:5px 6px; border:1px solid var(--hair); border-radius:7px;
+    background:var(--surface); color:var(--ink);
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    button.act:active{transform:none;}
+  }
 </style>
 </head>
 <body>
-<div class="wrap">
 
-  <h1>10진수 → 2진수 변환기</h1>
-  <p class="sub">중학교 1학년 · 자료의 디지털 표현</p>
+<div id="banner">
+  <div id="stageBox">
+    <div id="stageNum">2</div>
+    <div id="stageTxt">
+      <div id="stageTitle">k개의 초기 중심점 설정</div>
+      <div id="stageHint">데이터 중 3개를 무작위로 골라 초기 중심점으로 삼았습니다.</div>
+    </div>
+  </div>
+  <!-- 실행 루프의 세 단계. 교과서 4단계 중 '군집의 개수 k 설정'은
+       슬라이더로 하는 일이라 여기서는 빼고 개념 정리 화면에서 다룬다. -->
+  <ol id="rail">
+    <li data-s="init"><b>1</b><span>k개의 초기<br>중심점 설정</span></li>
+    <li class="arw">›</li>
+    <li data-s="assign"><b>2</b><span>데이터를<br>군집에 할당</span></li>
+    <li class="arw loop" title="중심점이 변하지 않을 때까지 2와 3을 반복">⇄</li>
+    <li data-s="update"><b>3</b><span>중심점<br>재설정</span></li>
+  </ol>
+</div>
 
-  <!-- ================= 탭 버튼 ================= -->
-  <div class="tabs">
-    <button class="tab-btn active" data-page="page-divide">① 2로 나누기 방법</button>
-    <button class="tab-btn" data-page="page-easy">② 카드로 쉽게 (작은 수)</button>
-    <button class="tab-btn" data-page="page-long">③ 세로 나눗셈 (큰 수)</button>
+<div id="main">
+  <div id="plotWrap">
+    <svg id="plot" viewBox="0 0 800 640" preserveAspectRatio="xMidYMid meet" role="img"
+         aria-label="두 속성의 산점도와 군집 중심점">
+      <g id="lyGrid"></g>
+      <g id="lyAxis"></g>
+      <g id="lyTrail"></g>
+      <g id="lyLink"></g>
+      <g id="lyPoint"></g>
+      <g id="lyCent"></g>
+    </svg>
+
+    <!-- ── 개념 정리 (교과서 145~148쪽) ── -->
+    <div id="concept" hidden role="dialog" aria-modal="true" aria-labelledby="cTitle">
+      <div id="cHead">
+        <div id="cTabs" role="tablist" aria-label="개념 정리">
+          <button role="tab" id="ct-idea" aria-selected="true">교과서 개념</button>
+          <button role="tab" id="ct-proc" aria-selected="false">군집화 과정 실습</button>
+        </div>
+        <button class="mini" id="cClose">닫고 시뮬레이터로</button>
+      </div>
+      <div id="cSub">
+        <span id="cStep"></span>
+        <div id="cTitle"></div>
+        <div id="cSrc"></div>
+      </div>
+      <div id="cBody">
+        <svg id="cSvg" viewBox="0 0 760 350" preserveAspectRatio="xMidYMid meet"></svg>
+        <p id="cText"></p>
+      </div>
+      <div id="cFoot">
+        <div id="cNav">
+          <button class="mini" id="cPrev">◀ 이전</button>
+          <div id="cDots"></div>
+          <button class="mini" id="cNext">다음 ▶</button>
+        </div>
+        <div id="cRun" hidden>
+          <button class="mini" id="cRunReset">처음부터</button>
+          <button class="mini" id="cRunPrev">◀ 앞 단계</button>
+          <button class="mini" id="cRunNext">다음 단계 ▶</button>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <!-- ================= 탭 1: 2로 나누기 방법 ================= -->
-  <div class="page active" id="page-divide">
-
-  <p class="sub">2로 나누고 <strong>나머지</strong>를 모으면 2진수가 됩니다</p>
-
-  <!-- ---------------- 1. 변환 과정 보기 ---------------- -->
-  <section class="card">
-    <h2><span class="badge">1</span>변환 과정 살펴보기</h2>
-
-    <div class="input-row">
-      <label for="decInput">10진수</label>
-      <input type="number" id="decInput" min="0" max="255" value="13">
-      <button id="convertBtn">변환하기</button>
-      <button id="resetBtn" class="ghost">지우기</button>
+  <aside id="panel">
+    <div id="tabs" role="tablist" aria-label="패널">
+      <button role="tab" id="tab-csv"     aria-controls="pane-csv"     aria-selected="false">CSV</button>
+      <button role="tab" id="tab-data"    aria-controls="pane-data"    aria-selected="false">데이터</button>
+      <button role="tab" id="tab-run"     aria-controls="pane-run"     aria-selected="true">조작</button>
+      <button role="tab" id="tab-cluster" aria-controls="pane-cluster" aria-selected="false">군집</button>
     </div>
-    <p class="hint-msg" id="inputMsg"></p>
 
-    <div id="result" class="hidden">
-      <table>
-        <thead>
-          <tr>
-            <th style="width:16%">단계</th>
-            <th style="width:34%">나눗셈</th>
-            <th style="width:25%">몫</th>
-            <th style="width:25%">나머지</th>
-          </tr>
-        </thead>
-        <tbody id="stepBody"></tbody>
-      </table>
+    <!-- ── 조작 탭 ── -->
+    <div class="pane" id="pane-run" role="tabpanel" aria-labelledby="tab-run">
+      <div class="grp">
+        <h3>실행</h3>
+        <div class="btnRow">
+          <button class="act" id="btnStep">한 단계 실행</button>
+          <button class="act sec" id="btnAuto">자동 실행</button>
+          <button class="act sec" id="btnReset">처음으로</button>
+        </div>
+        <div class="ctl">
+          <span class="cl">애니메이션 속도</span>
+          <input type="range" id="spd" min="1" max="5" step="1" value="3"
+                 aria-label="애니메이션 속도">
+          <span class="cv" id="spdVal">보통</span>
+        </div>
+        <div class="ctl">
+          <span class="cl">군집의 개수 k</span>
+          <input type="range" id="kRange" min="2" max="6" step="1" value="3"
+                 aria-label="군집의 개수 k">
+          <span class="cv" id="kValBig">3</span>
+        </div>
+        <div class="btnRow" style="margin-top:8px">
+          <button class="mini" id="btnConcept" style="flex:1 1 auto">
+            개념 정리 — 교과서 군집화 과정 보기</button>
+        </div>
+      </div>
 
-      <p class="arrow-note">↑ 나머지를 <strong>아래에서 위로</strong> 읽습니다. (마지막 나머지가 맨 앞자리)</p>
-
-      <div class="answer-box">
-        <span id="answerLabel">2진수로 나타내면</span>
-        <span class="big" id="answerBin">—</span>
-        <span class="check" id="answerCheck"></span>
+      <div class="grp">
+        <h3>단계 기록</h3>
+        <div id="logList" aria-live="polite"></div>
       </div>
     </div>
-  </section>
 
-  <!-- ---------------- 2. 연습문제 ---------------- -->
-  <section class="card">
-    <h2><span class="badge">2</span>연습문제</h2>
-    <p>다음 10진수를 2진수로 바꿔 쓰고 <strong>정답 확인</strong>을 눌러 보세요.</p>
-    <div id="quizArea"></div>
-    <button id="newQuizBtn" class="ghost">새 문제 3개 받기</button>
-  </section>
-
-  </div><!-- /page-divide -->
-
-  <!-- ================= 탭 2: 카드로 쉽게 (작은 수 1~15) ================= -->
-  <div class="page" id="page-easy">
-
-    <p class="sub">나눗셈 없이 — <strong>카드의 눈을 세어</strong> 목표 수를 만들어 보세요</p>
-
-    <section class="card">
-      <h2><span class="badge">방법</span>눈의 개수를 세어 카드를 뒤집기</h2>
-      <p>카드 4장에는 눈이 <strong>8개, 4개, 2개, 1개</strong> 그려져 있습니다.<br>
-         카드를 눌러 뒤집으면서, <strong>보이는 눈의 개수의 합</strong>이 목표 수와 같아지게 만드세요.<br>
-         앞면(눈이 보임)은 <strong>1</strong>, 뒷면은 <strong>0</strong> 입니다.</p>
-
-      <div class="input-row" style="margin-top:18px">
-        <span>목표 수</span>
-        <strong class="target-num" id="cardTarget">13</strong>
-        <button id="cardNewBtn">새 문제</button>
-        <button id="cardResetBtn" class="ghost">카드 모두 뒤집기</button>
+    <!-- ── 군집 탭 ── -->
+    <div class="pane" id="pane-cluster" role="tabpanel" aria-labelledby="tab-cluster" hidden>
+      <div class="grp">
+        <h3>군집별 정보</h3>
+        <table class="ctab">
+          <thead>
+            <tr><th>군집</th><th>데이터 수</th><th id="thX">수면</th><th id="thY">폰</th></tr>
+          </thead>
+          <tbody id="clusterRows"></tbody>
+        </table>
+        <p class="note" style="margin-top:10px">중심점 좌표가 그 군집의 <b>대표값</b>입니다.
+          두 값을 근거로 각 군집이 어떤 집단인지 설명해 보세요.</p>
       </div>
+    </div>
 
-      <!-- 카드 4장 -->
-      <div class="card-row" id="cardRow"></div>
-
-      <!-- 눈의 개수 합계 -->
-      <div class="sum-box">
-        보이는 눈의 개수 합 =
-        <span id="cardSumExpr">0</span>
-        <span class="sum-total" id="cardSum">0</span>
-        <span id="cardSumMsg" class="sum-msg"></span>
+    <!-- ── 데이터 탭 ── -->
+    <div class="pane" id="pane-data" role="tabpanel" aria-labelledby="tab-data" hidden>
+      <div class="grp">
+        <h3>현재 데이터 <span id="dsName" style="text-transform:none;letter-spacing:0"></span></h3>
+        <p class="note">표의 행에 마우스를 올리면 산점도에서 그 점이 커집니다. 숫자와 점을 맞춰 보세요.</p>
+        <div id="dtabWrap">
+          <table class="dtab">
+            <thead><tr><th>번호</th><th id="dthX">수면</th><th id="dthY">폰</th><th>군집</th></tr></thead>
+            <tbody id="dataRows"></tbody>
+          </table>
+        </div>
+        <div class="axInfo" id="axInfo"></div>
       </div>
-    </section>
+    </div>
 
-    <section class="card">
-      <h2><span class="badge">답</span>2진수로 써 보기</h2>
-      <p>카드가 앞면이면 <strong>1</strong>, 뒷면이면 <strong>0</strong>을 칸에 쓰세요.</p>
-      <div class="answer-slots" id="cardSlots"></div>
-      <div class="input-row" style="margin-top:8px">
-        <button id="cardCheckBtn">정답 확인</button>
-        <button id="cardHintBtn" class="ghost">힌트</button>
+    <!-- ── CSV 탭 ── -->
+    <div class="pane" id="pane-csv" role="tabpanel" aria-labelledby="tab-csv" hidden>
+      <div class="grp">
+        <h3>CSV 불러오기</h3>
+        <p class="note">첫 줄은 열 이름 — 그대로 <b>축 이름</b>이 됩니다.
+          그 아래로 <code>가로값,세로값</code>. 세 번째 열을 쓰면 이름표가 됩니다.</p>
+        <textarea id="csvIn" spellcheck="false"
+          placeholder="수면시간,스마트폰사용시간
+8.2,1.4
+5.4,6.8
+6.8,4.2"></textarea>
+        <div class="btnRow" style="margin-top:7px">
+          <button class="mini" id="btnCsvApply">붙여넣은 CSV 적용</button>
+          <button class="mini" id="btnCsvFile">CSV 파일 열기</button>
+          <button class="mini" id="btnCsvCopy">현재 데이터 복사</button>
+          <button class="mini" id="btnCsvReset">기본 데이터로</button>
+        </div>
+        <input type="file" id="csvFile" accept=".csv,.txt" hidden>
+        <div id="csvMsg"></div>
+
+        <div id="colPick" hidden>
+          <label>가로축<select id="selX"></select></label>
+          <label>세로축<select id="selY"></select></label>
+          <label class="wide">이름표<select id="selL"></select></label>
+        </div>
+
       </div>
-      <p class="feedback" id="cardFeedback"></p>
-    </section>
+    </div>
 
-  </div><!-- /page-easy -->
-
-  <!-- ================= 탭 3: 세로 나눗셈 (큰 수 16~255) ================= -->
-  <div class="page" id="page-long">
-
-    <p class="sub">큰 수는 <strong>세로 나눗셈</strong>으로 — 나머지를 직접 골라 채워 보세요</p>
-
-    <section class="card">
-      <h2><span class="badge">1</span>나머지 채우기</h2>
-
-      <div class="input-row">
-        <label for="ldInput">큰 수 (16~255)</label>
-        <input type="number" id="ldInput" min="16" max="255" value="156">
-        <button id="ldStartBtn">시작하기</button>
-        <button id="ldRandomBtn" class="ghost">무작위 문제</button>
+    <!-- ── 지표 (항상 보임) ── -->
+    <div id="metrics">
+      <div class="mBox">
+        <div class="ml">반복</div>
+        <div class="mv" id="mIter">0</div>
+        <div class="ms" id="mIterSub">&nbsp;</div>
       </div>
-      <p class="hint-msg" id="ldMsg"></p>
-
-      <div id="ldWrap" class="hidden">
-        <p class="ld-guide">💡 나눌 수가 <strong>짝수면 나머지 0</strong>, <strong>홀수면 나머지 1</strong> 입니다.
-           각 줄의 <strong>0 또는 1</strong> 버튼을 눌러 나머지를 채우세요.</p>
-
-        <div class="ld-outer"><div class="long-div" id="ldRows"></div></div>
-
-        <p class="ld-hint" id="ldHint"></p>
-        <p class="ld-progress">채운 나머지 : <strong id="ldProgress">0 / 0</strong></p>
+      <div class="mBox" id="mSseBox">
+        <div class="ml">SSE · 군집 내 거리 제곱합</div>
+        <div class="mv" id="mSse">—</div>
+        <div class="ms" id="mSsePrev">&nbsp;</div>
       </div>
-    </section>
+      <svg id="spark" viewBox="0 0 132 44" aria-label="SSE 변화 추이"></svg>
+    </div>
 
-    <section class="card" id="ldPlaySection">
-      <h2><span class="badge">2</span>순서대로 재생하기</h2>
-      <p>나머지를 모두 채우면, <strong>아래에서 위로</strong> 읽는 과정을 순서대로 보여줍니다.</p>
-      <div class="input-row">
-        <button id="ldPlayBtn" disabled>▶ 순서대로 재생</button>
-        <span id="ldPlayLock" class="check">나머지를 모두 채우면 눌 수 있습니다.</span>
-      </div>
-
-      <div class="answer-box" style="margin-top:20px">
-        <span>2진수로 나타내면</span>
-        <span class="big" id="ldBits">—</span>
-        <span class="check" id="ldCheck"></span>
-      </div>
-    </section>
-
-  </div><!-- /page-long -->
-
+    <div id="formula">
+      <div class="ttl">유클리디안 거리 · 피타고라스 정리</div>
+      <span class="eq">d = √( (a₁−b₁)² + (a₂−b₂)² )</span>
+      <div class="leg" id="formulaLeg"></div>
+    </div>
+  </aside>
 </div>
 
 <script>
-/* =========================================================
-   탭 전환: 누른 버튼의 data-page 와 같은 id 를 가진 페이지만 보여준다.
-   ========================================================= */
-const tabButtons = document.querySelectorAll(".tab-btn");
-const pages      = document.querySelectorAll(".page");
+"use strict";
 
-tabButtons.forEach(function (btn) {
-  btn.addEventListener("click", function () {
-    // 모든 탭 버튼과 페이지에서 active 를 떼고,
-    tabButtons.forEach(function (b) { b.classList.remove("active"); });
-    pages.forEach(function (p) { p.classList.remove("active"); });
-    // 방금 누른 것에만 다시 붙인다.
-    btn.classList.add("active");
-    document.getElementById(btn.dataset.page).classList.add("active");
-    window.scrollTo(0, 0); // 탭을 바꾸면 화면 맨 위로
+/* ══════════════════════════════════════════════════════════════
+   데이터셋 — 고등학생 40명
+   a₁: 주중 하루 평균 수면시간(시간) / a₂: 하루 스마트폰 사용시간(시간)
+   세 덩어리가 육안으로 구분되도록 배치 (교과서 147쪽: 덩어리 개수로 k 결정)
+   축 범위는 하드코딩 고정 — 표준 수업 화면이 매번 동일해야 한다.
+   ══════════════════════════════════════════════════════════════ */
+const DEFAULT_DS = {
+  name: '고등학생 40명',
+  xLabel: '주중 하루 평균 수면시간', xUnit: '시간',
+  yLabel: '하루 스마트폰 사용시간',   yUnit: '시간',
+  xShort: '수면', yShort: '폰',
+  xdom: [4, 10], xstep: 1,
+  ydom: [0, 9],  ystep: 1,
+  points: [
+    /* 잠 많이 · 폰 적게 (13명) */
+    {x:8.2,y:1.4},{x:7.8,y:2.1},{x:8.6,y:1.1},{x:7.5,y:1.8},{x:8.0,y:2.6},
+    {x:8.9,y:1.9},{x:7.6,y:1.2},{x:8.4,y:2.3},{x:7.9,y:1.6},{x:8.7,y:2.8},
+    {x:7.4,y:2.4},{x:8.3,y:1.0},{x:8.1,y:2.0},
+    /* 잠 적게 · 폰 많이 (14명) */
+    {x:5.4,y:6.8},{x:5.9,y:7.4},{x:5.1,y:6.2},{x:6.0,y:6.6},{x:5.6,y:7.9},
+    {x:5.2,y:7.1},{x:6.2,y:7.6},{x:5.8,y:6.0},{x:5.0,y:7.7},{x:6.1,y:6.9},
+    {x:5.5,y:6.4},{x:5.7,y:7.2},{x:6.3,y:5.8},{x:5.3,y:6.6},
+    /* 중간 (13명) */
+    {x:6.8,y:4.2},{x:7.2,y:3.6},{x:6.5,y:4.8},{x:7.0,y:4.0},{x:6.6,y:3.4},
+    {x:7.3,y:4.6},{x:6.9,y:3.8},{x:6.4,y:4.4},{x:7.1,y:4.9},{x:6.7,y:3.5},
+    {x:7.4,y:4.1},{x:6.6,y:4.7},{x:7.0,y:3.3}
+  ]
+};
+
+/* 색약 고려 팔레트 — 빨강·초록 조합 배제, 명도 차이를 함께 둠.
+   화면에서 채도 있는 색은 이 6개뿐이다(크롬은 무채색 잉크). */
+const PALETTE = ['#0B5FA5', '#E8912B', '#6C3FA0', '#4FB3E8', '#B0146E', '#A9862B'];
+
+let ds = cloneDs(DEFAULT_DS);
+function cloneDs(d) {
+  const pts = d.points.map((p, i) =>
+    ({x: p.x, y: p.y, label: p.label !== undefined ? p.label : String(i + 1)}));
+  // 값이 모두 정수인 열은 표에서 소수점을 붙이지 않는다 (나이 19를 19.0으로 쓰지 않게)
+  return Object.assign({}, d, {
+    points: pts,
+    xDec: pts.some(p => Math.floor(p.x) !== p.x) ? 1 : 0,
+    yDec: pts.some(p => Math.floor(p.y) !== p.y) ? 1 : 0
   });
-});
+}
+const fx = v => v.toFixed(ds.xDec);
+const fy = v => v.toFixed(ds.yDec);
+/* SSE는 데이터 크기에 따라 수만까지 커진다 — 자리 수에 맞춰 소수점을 줄인다 */
+function fmtSse(v) {
+  if (v === null) return '—';
+  const a = Math.abs(v);
+  return v.toFixed(a >= 1000 ? 0 : (a >= 100 ? 1 : 2));
+}
 
-/* =========================================================
-   핵심 로직 ①: 10진수를 2로 계속 나누어 각 단계를 기록한다.
-   예) 13 → [{13÷2=6, 나머지 1}, {6÷2=3, 나머지 0},
-             {3÷2=1, 나머지 1}, {1÷2=0, 나머지 1}]
-   ========================================================= */
-function getDivisionSteps(num) {
-  const steps = [];
-  let value = num;
-  // 몫이 0이 될 때까지 반복해서 나눈다.
-  while (value > 0) {
-    const quotient  = Math.floor(value / 2); // 몫: 소수점은 버린다
-    const remainder = value % 2;             // 나머지: 항상 0 또는 1
-    steps.push({ value: value, quotient: quotient, remainder: remainder });
-    value = quotient; // 다음 단계에서는 방금 구한 몫을 다시 나눈다
+/* 좌표 변환 — 축 범위는 데이터를 불러올 때 한 번만 정하고 반복 중에는 고정 */
+const W = 800, H = 640;
+const M = {t: 24, r: 26, b: 72, l: 86};
+const px = v => M.l + (v - ds.xdom[0]) / (ds.xdom[1] - ds.xdom[0]) * (W - M.l - M.r);
+const py = v => (H - M.b) - (v - ds.ydom[0]) / (ds.ydom[1] - ds.ydom[0]) * (H - M.t - M.b);
+
+/* 애니메이션 속도 */
+const SPD_LABEL  = ['아주 느림', '느림', '보통', '빠름', '아주 빠름'];
+const SPD_FACTOR = [0.4, 0.7, 1.0, 1.7, 2.8];
+let spdIdx = 2;
+const factor  = () => SPD_FACTOR[spdIdx];
+const pauseMs = () => 800 / factor();    // 할당 → 재설정 사이 대기 (기본 0.8초)
+const animMs  = () => 900 / factor();    // 중심점 이동
+const pulseMs = () => 340 / factor();    // 소속이 바뀐 점 튕김
+const reduceMotion = () =>
+  !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+/* 애니메이션을 건너뛸 조건.
+   탭이 숨겨져 있으면 아무도 보고 있지 않은데, 브라우저가 숨겨진 탭의 타이머를
+   분 단위까지 늦추기 때문에 한 단계가 몇 분씩 걸릴 수 있다. 그냥 결과로 건너뛴다.
+   (발표자료 탭으로 넘어갔다 돌아오면 이미 진행이 끝나 있다.) */
+const skipAnim = () => reduceMotion() || document.hidden;
+
+/* ══════════════════════════════════════════════════════════════
+   상태
+   ══════════════════════════════════════════════════════════════ */
+const state = {
+  k: 3,
+  centroids: [], trails: [],
+  assign: null, prevAssign: null,
+  iter: 0, sse: null, prevSse: null,
+  hist: [],              // SSE 추이 (스파크라인)
+  log: [],               // 단계 기록
+  phase: 'init',         // 'init' | 'assign' | 'update' | 'done'
+  showLinks: false,
+  linkAlpha: 1,          // 할당 단계에서 선이 나타나는 정도
+  pulse: 0,              // 소속이 바뀐 점 튕김 0~1
+  convergedAt: null, extraRuns: 0,
+  hover: -1              // 데이터 표에서 가리키는 점
+};
+
+let busy = false, auto = false, gen = 0;
+
+/* 프레임 스케줄러.
+   탭이 숨겨지면 requestAnimationFrame이 호출되지 않아 애니메이션이 멈춘 채
+   버튼이 죽은 것처럼 보인다. 숨겨진 동안에는 setTimeout으로 대신 진행시킨다. */
+let animHandle = null, animIsRaf = false;
+function scheduleFrame(fn) {
+  if (document.hidden) {
+    animIsRaf = false;
+    animHandle = setTimeout(() => fn(performance.now()), 16);
+  } else {
+    animIsRaf = true;
+    animHandle = requestAnimationFrame(fn);
   }
-  return steps;
+}
+function cancelFrame() {
+  if (animHandle === null) return;
+  if (animIsRaf) cancelAnimationFrame(animHandle); else clearTimeout(animHandle);
+  animHandle = null;
 }
 
-/* =========================================================
-   핵심 로직 ②: 나머지를 '아래에서 위로' 이어 붙이면 2진수가 된다.
-   = 구한 순서를 거꾸로 뒤집는 것과 같다.
-   ========================================================= */
-function toBinary(num) {
-  if (num === 0) return "0"; // 0은 예외로 그냥 0
-  const steps = getDivisionSteps(num);
-  let bits = "";
-  for (let i = steps.length - 1; i >= 0; i--) { // 마지막 단계부터 거꾸로
-    bits += steps[i].remainder;
+const SVGNS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, text) {
+  const n = document.createElementNS(SVGNS, tag);
+  for (const key in attrs) n.setAttribute(key, attrs[key]);
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+const $ = id => document.getElementById(id);
+const lyGrid = $('lyGrid'), lyAxis = $('lyAxis'), lyTrail = $('lyTrail'),
+      lyLink = $('lyLink'), lyPoint = $('lyPoint'), lyCent = $('lyCent');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s).replace(/[&<>"]/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ══════════════════════════════════════════════════════════════
+   유클리디안 거리 (교과서 148쪽)  d = √((a₁−b₁)² + (a₂−b₂)²)
+   ══════════════════════════════════════════════════════════════ */
+function dist(a, b) {
+  const d1 = a.x - b.x, d2 = a.y - b.y;
+  return Math.sqrt(d1 * d1 + d2 * d2);
+}
+function allDistances(p) {
+  return state.centroids.map((c, idx) => ({idx: idx, d: dist(p, c)}));
+}
+/** 가장 가까운 중심점. 거리가 완전히 같으면 낮은 인덱스를 택한다(중심점 겹침 대비) */
+function nearest(p, cents) {
+  const cs = cents || state.centroids;
+  let best = 0, bestD = Infinity;
+  for (let i = 0; i < cs.length; i++) {
+    const d = dist(p, cs[i]);
+    if (d < bestD) { bestD = d; best = i; }
   }
-  return bits;
+  return {idx: best, d: bestD};
 }
 
-/* =========================================================
-   검산: 2진수의 각 자리에 자릿값(…8, 4, 2, 1)을 곱해 더하면
-   원래 10진수로 돌아온다.
-   ========================================================= */
-function makeCheckText(bits) {
-  const parts = [];
-  let sum = 0;
-  for (let i = 0; i < bits.length; i++) {
-    // 맨 왼쪽 자리의 자릿값이 가장 크다
-    const place = Math.pow(2, bits.length - 1 - i);
-    const bit = Number(bits[i]);
-    parts.push(bit + "×" + place);
-    sum += bit * place;
+/* ══════════════════════════════════════════════════════════════
+   알고리즘 본체 — 화면·애니메이션과 분리된 순수 계산.
+   애니메이션 없이 돌려야 하는 곳(k별 비교)에서도 같은 코드를 쓴다.
+   ══════════════════════════════════════════════════════════════ */
+function assignAll(points, cents) {
+  return points.map(p => nearest(p, cents).idx);
+}
+/** 빈 군집은 0으로 나누지 않고 현재 위치를 그대로 유지한다 */
+function meanCentroids(points, assign, cents) {
+  const k = cents.length;
+  const cnt = new Array(k).fill(0), sx = new Array(k).fill(0), sy = new Array(k).fill(0);
+  points.forEach((p, i) => { const c = assign[i]; cnt[c]++; sx[c] += p.x; sy[c] += p.y; });
+  return cents.map((c, i) => cnt[i] === 0
+    ? {x: c.x, y: c.y}
+    : {x: sx[i] / cnt[i], y: sy[i] / cnt[i]});
+}
+function sseOf(points, assign, cents) {
+  let s = 0;
+  points.forEach((p, i) => { const d = dist(p, cents[assign[i]]); s += d * d; });
+  return s;
+}
+/** 애니메이션 없이 수렴까지 반복. 화면 상태를 전혀 건드리지 않는다. */
+function solve(points, initCents, maxIter) {
+  let cents = initCents.map(c => ({x: c.x, y: c.y})), assign = null, iters = 0;
+  const lim = maxIter || 100;
+  for (let n = 0; n < lim; n++) {
+    assign = assignAll(points, cents);
+    const next = meanCentroids(points, assign, cents);
+    const moved = next.reduce((m, t, i) => Math.max(m, dist(t, cents[i])), 0);
+    cents = next; iters = n + 1;
+    if (moved < 1e-9) break;
   }
-  return "검산: " + parts.join(" + ") + " = " + sum;
+  return {centroids: cents, assign: assign,
+          sse: sseOf(points, assign, cents), iters: iters};
 }
 
-/* ---------- 화면 1: 변환 과정 표 그리기 ---------- */
-const decInput    = document.getElementById("decInput");
-const inputMsg    = document.getElementById("inputMsg");
-const resultBox   = document.getElementById("result");
-const stepBody    = document.getElementById("stepBody");
-const answerBin   = document.getElementById("answerBin");
-const answerCheck = document.getElementById("answerCheck");
-let revealTimers  = []; // 단계별로 표를 보여주는 타이머 목록
+/* ══════════════════════════════════════════════════════════════
+   격자 · 축 — 데이터셋이 바뀔 때만 다시 그린다
+   ══════════════════════════════════════════════════════════════ */
+function fmtTick(v, step) {
+  return v.toFixed(tickDec(step));
+}
+function drawFrame() {
+  lyGrid.textContent = ''; lyAxis.textContent = '';
+  lyGrid.append(el('rect', {x: M.l, y: M.t, width: W - M.l - M.r,
+    height: H - M.t - M.b, fill: '#fff', rx: 4}));
 
-function clearTimers() {
-  revealTimers.forEach(clearTimeout);
-  revealTimers = [];
+  // 눈금은 개수로 돌린다 — v += step 방식은 0.1 같은 간격에서 오차가 쌓인다
+  const [x0, x1] = ds.xdom, [y0, y1] = ds.ydom;
+  const nx = Math.round((x1 - x0) / ds.xstep), ny = Math.round((y1 - y0) / ds.ystep);
+  for (let i = 0; i <= nx; i++) {
+    const v = x0 + i * ds.xstep;
+    lyGrid.append(el('line', {x1: px(v), y1: M.t, x2: px(v), y2: H - M.b,
+      stroke: '#EAEEF4', 'stroke-width': 1}));
+    lyAxis.append(el('text', {x: px(v), y: H - M.b + 26, 'text-anchor': 'middle',
+      'font-size': 16, fill: '#8494A8', 'class': 'tick'}, fmtTick(v, ds.xstep)));
+  }
+  for (let i = 0; i <= ny; i++) {
+    const v = y0 + i * ds.ystep;
+    lyGrid.append(el('line', {x1: M.l, y1: py(v), x2: W - M.r, y2: py(v),
+      stroke: '#EAEEF4', 'stroke-width': 1}));
+    lyAxis.append(el('text', {x: M.l - 13, y: py(v) + 6, 'text-anchor': 'end',
+      'font-size': 16, fill: '#8494A8', 'class': 'tick'}, fmtTick(v, ds.ystep)));
+  }
+
+  lyAxis.append(el('line', {x1: M.l, y1: H - M.b, x2: W - M.r, y2: H - M.b,
+    stroke: '#B6C0CE', 'stroke-width': 1.5}));
+  lyAxis.append(el('line', {x1: M.l, y1: M.t, x2: M.l, y2: H - M.b,
+    stroke: '#B6C0CE', 'stroke-width': 1.5}));
+
+  // 단위는 있을 때만 괄호로 덧붙인다 (CSV 헤더에 이미 단위가 든 경우가 많다)
+  const withUnit = (label, unit) => unit ? label + ' (' + unit + ')' : label;
+  lyAxis.append(el('text', {x: M.l + (W - M.l - M.r) / 2, y: H - 18,
+    'text-anchor': 'middle', 'font-size': 19, 'font-weight': 700, fill: '#141C2E'},
+    withUnit(ds.xLabel, ds.xUnit)));
+  const cy = M.t + (H - M.t - M.b) / 2;
+  lyAxis.append(el('text', {x: 24, y: cy, 'text-anchor': 'middle', 'font-size': 19,
+    'font-weight': 700, fill: '#141C2E', transform: `rotate(-90 24 ${cy})`},
+    withUnit(ds.yLabel, ds.yUnit)));
 }
 
-function showConversion() {
-  clearTimers();
-  const raw = decInput.value.trim();
-  const num = Number(raw);
+/* ══════════════════════════════════════════════════════════════
+   그리기
+   ══════════════════════════════════════════════════════════════ */
+/* 점 크기 — 데이터가 많아지면 서로 겹치지 않게 줄인다 (프로젝터 가독성 우선) */
+function pointR() {
+  const n = ds.points.length;
+  if (n <= 60) return 8.5;
+  if (n >= 220) return 5.2;
+  return 8.5 - (n - 60) * (3.3 / 160);
+}
 
-  // 입력값 확인 (0~255 사이의 정수만 허용)
-  if (raw === "" || !Number.isInteger(num) || num < 0 || num > 255) {
-    inputMsg.textContent = "0부터 255까지의 정수를 입력해 주세요.";
-    resultBox.classList.add("hidden");
+function drawLinks() {
+  lyLink.textContent = '';
+  if (!state.showLinks || state.assign === null) return;
+  const many = ds.points.length > 120;          // 선이 많으면 얇고 연하게
+  const lw = many ? 0.9 : 1.3, lo = (many ? 0.5 : 0.78) * state.linkAlpha;
+  ds.points.forEach((p, i) => {
+    const c = state.centroids[state.assign[i]];
+    lyLink.append(el('line', {x1: px(p.x), y1: py(p.y), x2: px(c.x), y2: py(c.y),
+      stroke: '#8D9BAC', 'stroke-width': lw, 'stroke-opacity': lo}));
+  });
+}
+
+function drawTrails() {
+  lyTrail.textContent = '';
+  state.trails.forEach((tr, i) => {
+    const cur = state.centroids[i];
+    if (!cur) return;
+    const pts = tr.map(t => px(t.x) + ',' + py(t.y));
+    const last = tr[tr.length - 1];
+    if (!last || dist(last, cur) > 1e-9) pts.push(px(cur.x) + ',' + py(cur.y));
+    if (pts.length >= 2) {
+      lyTrail.append(el('polyline', {points: pts.join(' '), fill: 'none',
+        stroke: PALETTE[i], 'stroke-width': 2.2, 'stroke-dasharray': '6 5',
+        'stroke-opacity': 0.55, 'stroke-linejoin': 'round'}));
+    }
+    tr.forEach(t => lyTrail.append(el('circle', {cx: px(t.x), cy: py(t.y), r: 3.4,
+      fill: '#fff', stroke: PALETTE[i], 'stroke-width': 2, 'stroke-opacity': 0.7})));
+  });
+}
+
+function drawPoints() {
+  lyPoint.textContent = '';
+  // 소속이 바뀐 점은 튕기며 커진다 — 어느 점이 옮겨갔는지 보이게
+  const pulse = Math.sin(Math.PI * state.pulse), base = pointR();
+  ds.points.forEach((p, i) => {
+    const c = (state.assign === null) ? null : state.assign[i];
+    const changed = state.prevAssign !== null && state.assign !== null &&
+                    state.prevAssign[i] !== c;
+    let r = base;
+    if (changed) r += base * 0.65 * pulse;
+    if (state.hover === i) r += base * 0.5;
+    lyPoint.append(el('circle', {
+      cx: px(p.x), cy: py(p.y), r: r,
+      fill: (c === null) ? '#98A5B5' : PALETTE[c],
+      stroke: state.hover === i ? '#141C2E' : '#fff',
+      'stroke-width': state.hover === i ? 3 : (base > 7 ? 1.7 : 1.1),
+      'fill-opacity': 0.93
+    }));
+  });
+}
+
+function drawCentroids() {
+  lyCent.textContent = '';
+  state.centroids.forEach((c, i) => {
+    const cx = px(c.x), cy = py(c.y), s = 13;
+    const g = el('g', {});
+    [['#fff', 9], [PALETTE[i], 5]].forEach(pair => {
+      g.append(el('line', {x1: cx - s, y1: cy - s, x2: cx + s, y2: cy + s,
+        stroke: pair[0], 'stroke-width': pair[1], 'stroke-linecap': 'round'}));
+      g.append(el('line', {x1: cx - s, y1: cy + s, x2: cx + s, y2: cy - s,
+        stroke: pair[0], 'stroke-width': pair[1], 'stroke-linecap': 'round'}));
+    });
+    g.append(el('text', {x: cx + s + 5, y: cy - s + 3, 'font-size': 18,
+      'font-weight': 800, fill: PALETTE[i], stroke: '#fff', 'stroke-width': 4.5,
+      'paint-order': 'stroke', 'text-anchor': 'start'}, i + 1));
+    lyCent.append(g);
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════
+   지표
+   ══════════════════════════════════════════════════════════════ */
+function computeSSE() {
+  if (state.assign === null) return null;
+  return sseOf(ds.points, state.assign, state.centroids);
+}
+function clusterCounts() {
+  const counts = new Array(state.k).fill(0);
+  if (state.assign !== null) state.assign.forEach(c => counts[c]++);
+  return counts;
+}
+
+function drawSpark() {
+  const sp = $('spark');
+  sp.textContent = '';
+  const h = state.hist;
+  if (h.length < 2) {
+    sp.append(el('text', {x: 66, y: 26, 'text-anchor': 'middle', 'font-size': 10,
+      fill: '#B6C0CE'}, '실행하면 추이가 그려집니다'));
     return;
   }
-  inputMsg.textContent = "";
-  resultBox.classList.remove("hidden");
-  stepBody.innerHTML = "";
+  const max = Math.max.apply(null, h), min = 0;
+  const X = i => 3 + i / (h.length - 1) * 126;
+  const Y = v => 40 - (v - min) / (max - min || 1) * 33;
+  sp.append(el('polyline', {
+    points: h.map((v, i) => X(i) + ',' + Y(v)).join(' '),
+    fill: 'none', stroke: '#16203A', 'stroke-width': 2,
+    'stroke-linejoin': 'round', 'stroke-linecap': 'round'}));
+  sp.append(el('circle', {cx: X(h.length - 1), cy: Y(h[h.length - 1]), r: 3.2,
+    fill: state.convergedAt !== null ? '#0E7A5F' : '#16203A'}));
+}
 
-  if (num === 0) {
-    answerBin.textContent = "0";
-    answerCheck.textContent = "0은 나눌 것이 없으므로 그대로 0입니다.";
-    return;
-  }
+const STAGES = {
+  init:   {n: '1', title: 'k개의 초기 중심점 설정'},
+  assign: {n: '2', title: '데이터를 군집에 할당'},
+  update: {n: '3', title: '중심점 재설정'},
+  done:   {n: '✓', title: '중심점이 변하지 않으므로 완료'}
+};
 
-  const steps = getDivisionSteps(num);
-
-  // 표를 한 줄씩 만들고, 0.6초 간격으로 순서대로 보여준다.
-  steps.forEach(function (s, i) {
-    const tr = document.createElement("tr");
-    tr.innerHTML =
-      "<td>" + (i + 1) + "단계</td>" +
-      "<td>" + s.value + " ÷ 2</td>" +
-      "<td>" + s.quotient + "</td>" +
-      "<td class='remainder'>" + s.remainder + "</td>";
-    stepBody.appendChild(tr);
-    revealTimers.push(setTimeout(function () { tr.classList.add("show"); }, i * 600));
+function renderStage(hint) {
+  const st = STAGES[state.phase], isDone = (state.phase === 'done');
+  $('stageNum').textContent = st.n;
+  $('stageTitle').textContent = st.title;
+  $('stageHint').textContent = hint;
+  $('banner').classList.toggle('done', isDone);
+  const key = isDone ? 'update' : state.phase;
+  document.querySelectorAll('#rail li[data-s]').forEach(li => {
+    li.classList.toggle('on', !isDone && li.dataset.s === key);
+    li.classList.toggle('fin', isDone && li.dataset.s === key);
   });
-
-  // 모든 단계가 나타난 다음에 정답을 보여준다.
-  const bits = toBinary(num);
-  answerBin.textContent = "—";
-  answerCheck.textContent = "";
-  revealTimers.push(setTimeout(function () {
-    answerBin.textContent = bits;
-    answerCheck.textContent = makeCheckText(bits);
-  }, steps.length * 600 + 200));
 }
 
-document.getElementById("convertBtn").addEventListener("click", showConversion);
-decInput.addEventListener("keydown", function (e) {
-  if (e.key === "Enter") showConversion(); // 엔터로도 변환
-});
-document.getElementById("resetBtn").addEventListener("click", function () {
-  clearTimers();
-  decInput.value = "";
-  inputMsg.textContent = "";
-  resultBox.classList.add("hidden");
-  decInput.focus();
-});
-
-/* ---------- 화면 2: 연습문제 3개 ---------- */
-const quizArea = document.getElementById("quizArea");
-
-// 중1 수준에 맞게 5~60 사이의 서로 다른 수 3개를 뽑는다.
-function pickQuizNumbers() {
-  const picked = [];
-  while (picked.length < 3) {
-    const n = Math.floor(Math.random() * 56) + 5; // 5 ~ 60
-    if (picked.indexOf(n) === -1) picked.push(n);
+/* 지표만 갱신 — 중심점 이동 애니메이션의 매 프레임에서 불린다.
+   데이터 표(최대 400행)는 여기서 건드리지 않는다. */
+function renderMetrics() {
+  $('kValBig').textContent = state.k;
+  $('mIter').textContent = state.iter;
+  $('mIterSub').innerHTML = state.extraRuns > 0
+    ? '추가 ' + state.extraRuns + '회' : '&nbsp;';
+  $('mSse').textContent = fmtSse(state.sse);
+  if (state.sse !== null && state.prevSse !== null) {
+    const drop = state.prevSse - state.sse;
+    $('mSsePrev').innerHTML = '직전 ' + fmtSse(state.prevSse) +
+      '  <b>' + (drop >= 0 ? '▼' : '▲') + fmtSse(Math.abs(drop)) + '</b>';
+  } else {
+    $('mSsePrev').innerHTML = '&nbsp;';
   }
-  return picked;
+  drawSpark();
+
+  const counts = clusterCounts(), total = ds.points.length;
+  $('clusterRows').innerHTML = state.centroids.map((c, i) => {
+    const n = counts[i];
+    const cell = state.assign === null ? '—'
+      : (n === 0 ? '<span class="zero">0 · 빈 군집</span>' : n);
+    const bar = state.assign === null ? '' :
+      '<div class="bar"><i style="width:' + (n / total * 100).toFixed(1) +
+      '%;background:' + PALETTE[i] + '"></i></div>';
+    return '<tr><td><span class="chip" style="background:' + PALETTE[i] + '"></span>' +
+      (i + 1) + '군집' + bar + '</td><td>' + cell + '</td><td>' +
+      c.x.toFixed(1) + '</td><td>' + c.y.toFixed(1) + '</td></tr>';
+  }).join('');
 }
 
-function buildQuiz() {
-  const numbers = pickQuizNumbers();
-  quizArea.innerHTML = "";
+function renderPanel() { renderMetrics(); renderDataRows(); }
 
-  numbers.forEach(function (n, i) {
-    const item = document.createElement("div");
-    item.className = "quiz-item";
-    item.innerHTML =
-      "<p class='quiz-q'>문제 " + (i + 1) + ") 10진수 <em>" + n + "</em> 을 2진수로 나타내시오.</p>" +
-      "<div class='quiz-row'>" +
-        "<input type='text' inputmode='numeric' placeholder='0과 1로 입력'>" +
-        "<button class='check-btn'>정답 확인</button>" +
-        "<button class='ghost hint-btn'>힌트</button>" +
-      "</div>" +
-      "<p class='feedback'></p>";
+/* ══════════════════════════════════════════════════════════════
+   단계 기록 — 한 번 실행할 때 어떤 단계를 거쳤는지 옆에 쌓아 보여준다
+   ══════════════════════════════════════════════════════════════ */
+function logAdd(n, title, note, tone) {
+  state.log.push({
+    n: n, title: title, note: note, tone: tone || '',
+    sse: state.sse,
+    drop: (state.sse !== null && state.prevSse !== null) ? state.prevSse - state.sse : null
+  });
+  if (state.log.length > 80) state.log.shift();
+  renderLog();
+}
 
-    const input    = item.querySelector("input");
-    const feedback = item.querySelector(".feedback");
-    const correct  = toBinary(n); // 정답을 미리 계산해 둔다
+function renderLog() {
+  const box = $('logList'), last = state.log.length - 1;
+  box.innerHTML = state.log.map((e, i) => {
+    let s = '';
+    if (e.sse !== null) {
+      s = 'SSE ' + fmtSse(e.sse);
+      if (e.drop !== null && e.drop > 1e-9) s += '<b>▼' + fmtSse(e.drop) + '</b>';
+    }
+    return '<div class="logRow' + (i === last ? ' live' : '') + '">' +
+      '<span class="logN ' + e.tone + '">' + e.n + '</span>' +
+      '<span class="logT">' + esc(e.title) + '<em>' + esc(e.note) + '</em></span>' +
+      '<span class="logS">' + s + '</span></div>';
+  }).join('');
+  box.scrollTop = box.scrollHeight;          // 최신 기록이 보이게
+}
 
-    // 정답 확인
-    function check() {
-      const typed = input.value.trim();
-      if (typed === "") {
-        feedback.className = "feedback no";
-        feedback.textContent = "답을 먼저 입력해 주세요.";
-        return;
-      }
-      if (!/^[01]+$/.test(typed)) { // 0과 1만 쓸 수 있다
-        feedback.className = "feedback no";
-        feedback.textContent = "2진수는 0과 1만 사용합니다. 다시 입력해 보세요.";
-        return;
-      }
-      if (typed === correct) {
-        feedback.className = "feedback ok";
-        feedback.innerHTML = "⭕ 정답입니다! " + n + " = " + correct +
-          "<span class='steps'>" + makeCheckText(correct) + "</span>";
+/* 데이터 표는 행이 많아 매번 다시 만들면 시연이 버벅인다.
+   탭이 보일 때 + 내용이 실제로 바뀌었을 때만 다시 그린다. */
+let assignVer = 0, dataRowsSig = null;
+
+function renderDataRows(force) {
+  $('dsName').textContent = '· ' + ds.name + ' · ' + ds.points.length + '개';
+  $('axInfo').textContent =
+    '가로축 ' + ds.xdom[0] + '~' + ds.xdom[1] + ' · 세로축 ' + ds.ydom[0] + '~' + ds.ydom[1] +
+    ' (불러올 때 한 번 정해지고 반복 중에는 고정)';
+
+  const sig = assignVer + '|' + state.hover + '|' + ds.points.length;
+  if (!force && ($('pane-data').hidden || sig === dataRowsSig)) return;
+  dataRowsSig = sig;
+
+  $('dataRows').innerHTML = ds.points.map((p, i) => {
+    const c = state.assign === null ? null : state.assign[i];
+    const cl = c === null ? '<span style="color:#8494A8">—</span>'
+      : '<span class="chip" style="background:' + PALETTE[c] + '"></span>' + (c + 1);
+    return '<tr data-i="' + i + '" class="' + (state.hover === i ? 'hi' : '') + '"><td>' +
+      esc(p.label) + '</td><td>' + fx(p.x) + '</td><td>' + fy(p.y) +
+      '</td><td>' + cl + '</td></tr>';
+  }).join('');
+}
+
+function renderLabels() {
+  $('thX').textContent = ds.xShort; $('thY').textContent = ds.yShort;
+  $('dthX').textContent = ds.xShort; $('dthY').textContent = ds.yShort;
+  $('formulaLeg').innerHTML = 'a₁, b₁ = ' + esc(ds.xLabel) + ' &nbsp;·&nbsp; a₂, b₂ = ' +
+    esc(ds.yLabel) + ' — k-평균 알고리즘은 <b>데이터와 중심점의 거리</b>로 유사도를 측정한다.';
+}
+
+function render(hint) {
+  drawTrails(); drawLinks(); drawPoints(); drawCentroids(); renderPanel();
+  if (hint !== undefined) renderStage(hint);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   ③ 데이터를 군집에 할당
+   ══════════════════════════════════════════════════════════════ */
+function stepAssign() {
+  return new Promise(resolve => {
+    state.prevAssign = state.assign;
+    state.assign = assignAll(ds.points, state.centroids);
+    assignVer++;
+    state.showLinks = true;
+    state.prevSse = state.sse;
+    state.sse = computeSSE();
+    state.hist.push(state.sse);
+    state.phase = 'assign';
+
+    const changed = state.prevAssign === null ? 0
+      : state.assign.reduce((n, c, i) => n + (state.prevAssign[i] !== c ? 1 : 0), 0);
+    const note = state.prevAssign === null
+      ? ds.points.length + '개 점을 가장 가까운 중심점에 배정'
+      : (changed === 0 ? '소속이 바뀐 점 없음' : changed + '개 점이 소속을 바꿈');
+    renderStage(state.prevAssign === null
+      ? '각 점에서 가장 가까운 중심점까지 선을 긋고, 그 군집의 색으로 바꿉니다.'
+      : (changed === 0
+          ? '다시 할당했지만 소속이 바뀐 점은 없습니다.'
+          : changed + '개의 점이 소속을 바꿨습니다. 튕기는 점을 보세요.'));
+    logAdd('2', '데이터를 군집에 할당', note);
+
+    const ms = pulseMs();
+    if (skipAnim() || ms <= 0) {
+      state.pulse = 0; state.linkAlpha = 1; render(); resolve(); return;
+    }
+    const t0 = performance.now();
+    function frame(now) {
+      const t = Math.min(1, (now - t0) / ms);
+      state.pulse = t; state.linkAlpha = t;
+      render();
+      if (t < 1) { scheduleFrame(frame); return; }
+      animHandle = null; state.pulse = 0; state.linkAlpha = 1; render();
+      resolve();
+    }
+    scheduleFrame(frame);
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════
+   ④ 중심점 재설정 — 각 군집 데이터들의 평균 위치로 이동
+   ══════════════════════════════════════════════════════════════ */
+function stepUpdate() {
+  return new Promise(resolve => {
+    const from = state.centroids.map(c => ({x: c.x, y: c.y}));
+    // 빈 군집은 meanCentroids 안에서 현재 위치가 유지된다 → NaN·중심점 소실 없음
+    const to = meanCentroids(ds.points, state.assign, state.centroids);
+    const maxMove = to.reduce((m, t, i) => Math.max(m, dist(t, from[i])), 0);
+    const converged = maxMove < 1e-9;
+
+    state.phase = 'update';
+    state.prevSse = state.sse;
+    renderStage('각 군집에 속한 데이터들의 평균 위치로 중심점을 옮깁니다. ' +
+                '지나온 자리는 점선으로 남습니다.');
+
+    const finish = () => {
+      animHandle = null;
+      state.centroids = to.map(c => ({x: c.x, y: c.y}));
+      state.trails.forEach((tr, i) => tr.push({x: to[i].x, y: to[i].y}));
+      state.sse = computeSSE();
+      state.hist.push(state.sse);
+      if (state.convergedAt !== null) {
+        state.extraRuns++; state.phase = 'done';
+        logAdd('✓', '중심점 재설정 — 변화 없음',
+               '이미 ' + state.convergedAt + '회에서 완료 · 추가 실행 ' +
+               state.extraRuns + '회', 'ok');
       } else {
-        feedback.className = "feedback no";
-        feedback.innerHTML = "❌ 다시 생각해 보세요. 나머지를 아래에서 위로 읽었는지 확인해 보세요." +
-          "<span class='steps'>힌트: 2진수의 자리 수는 " + correct.length + "자리입니다.</span>";
-      }
-    }
-
-    // 힌트: 나눗셈 과정을 글로 보여준다 (정답은 알려주지 않는다)
-    function showHint() {
-      const steps = getDivisionSteps(n);
-      const lines = steps.map(function (s) {
-        return s.value + "÷2=" + s.quotient + " … 나머지 " + s.remainder;
-      });
-      feedback.className = "feedback";
-      feedback.innerHTML = "💡 나누는 과정" +
-        "<span class='steps'>" + lines.join(" / ") + "<br>이 나머지들을 아래에서 위로(마지막 것부터) 읽어 보세요.</span>";
-    }
-
-    item.querySelector(".check-btn").addEventListener("click", check);
-    item.querySelector(".hint-btn").addEventListener("click", showHint);
-    input.addEventListener("keydown", function (e) {
-      if (e.key === "Enter") check();
-    });
-
-    quizArea.appendChild(item);
-  });
-}
-
-document.getElementById("newQuizBtn").addEventListener("click", buildQuiz);
-
-
-/* 숫자 뒤에 붙는 조사를 골라 준다 (예: 13 → "을", 5 → "를")
-   끝자리를 한글로 읽었을 때 받침이 있으면 '을', 없으면 '를' 이다. */
-function eulReul(num) {
-  const hasFinalConsonant = [true, true, false, true, false, false, true, true, true, false];
-  return hasFinalConsonant[num % 10] ? "을" : "를";
-}
-
-/* =========================================================
-   탭 ② 카드로 쉽게 (작은 수 1~15)
-   원리: 8, 4, 2, 1 짜리 카드에서 앞면(=1)인 카드의 눈을 모두 더하면
-        목표 수가 된다. 그때 앞면/뒷면을 그대로 읽은 것이 2진수다.
-   ========================================================= */
-const CARD_PLACES = [8, 4, 2, 1];   // 카드의 자릿값 (큰 것부터)
-let cardUp = [false, false, false, false]; // 각 카드가 앞면인가?
-let cardGoal = 13;                  // 목표 수
-
-const cardRow      = document.getElementById("cardRow");
-const cardSlots    = document.getElementById("cardSlots");
-const cardTargetEl = document.getElementById("cardTarget");
-const cardSumExpr  = document.getElementById("cardSumExpr");
-const cardSumEl    = document.getElementById("cardSum");
-const cardSumMsg   = document.getElementById("cardSumMsg");
-const cardFeedback = document.getElementById("cardFeedback");
-
-/* 눈(점)을 개수만큼 그린다. 8개는 2줄, 4개는 2줄, 2개는 1줄, 1개는 한가운데 */
-function makeDots(count) {
-  const cols = count >= 4 ? 2 : 1; // 4개 이상은 두 칸씩 배치
-  let html = '<div class="dots" style="grid-template-columns:repeat(' + cols + ',auto)">';
-  for (let i = 0; i < count; i++) html += '<div class="dot"></div>';
-  return html + "</div>";
-}
-
-function buildCards() {
-  cardRow.innerHTML = "";
-  cardSlots.innerHTML = "";
-
-  CARD_PLACES.forEach(function (place, i) {
-    // --- 카드 ---
-    const box = document.createElement("div");
-    box.className = "bit-card";
-    box.innerHTML =
-      '<div class="place">눈 ' + place + '개</div>' +
-      '<button class="flip down" aria-label="눈 ' + place + '개 카드 뒤집기">' +
-        '<div class="flip-inner">' +
-          '<div class="face front">' + makeDots(place) + '</div>' +
-          '<div class="face back">뒷면</div>' +
-        '</div>' +
-      '</button>' +
-      '<div class="state">0</div>';
-
-    const flip = box.querySelector(".flip");
-    flip.addEventListener("click", function () {
-      cardUp[i] = !cardUp[i];                     // 앞면 ↔ 뒷면
-      flip.classList.toggle("down", !cardUp[i]);
-      box.querySelector(".state").textContent = cardUp[i] ? "1" : "0";
-      updateCardSum();
-    });
-    cardRow.appendChild(box);
-
-    // --- 답을 쓰는 칸 ---
-    const slot = document.createElement("div");
-    slot.className = "slot";
-    slot.innerHTML = '<span>' + place + '</span>' +
-                     '<input type="text" inputmode="numeric" maxlength="1" placeholder="?">';
-    cardSlots.appendChild(slot);
-  });
-}
-
-/* 앞면인 카드의 눈을 모두 더해서 목표와 비교한다 */
-function updateCardSum() {
-  let sum = 0;
-  const parts = [];
-  CARD_PLACES.forEach(function (place, i) {
-    if (cardUp[i]) { sum += place; parts.push(place); }
-  });
-
-  cardSumExpr.textContent = parts.length ? parts.join(" + ") + " =" : "(앞면인 카드가 없습니다)";
-  cardSumEl.textContent = sum;
-
-  if (sum === cardGoal) {
-    cardSumMsg.className = "sum-msg ok";
-    cardSumMsg.textContent = "⭕ 눈의 개수가 목표 수 " + cardGoal + " 과 같아졌습니다! 이제 아래 칸에 답을 써 보세요.";
-  } else if (sum > cardGoal) {
-    cardSumMsg.className = "sum-msg no";
-    cardSumMsg.textContent = "눈이 " + (sum - cardGoal) + "개 많습니다. 카드를 다시 뒤집어 보세요.";
-  } else {
-    cardSumMsg.className = "sum-msg no";
-    cardSumMsg.textContent = "눈이 " + (cardGoal - sum) + "개 더 필요합니다.";
-  }
-}
-
-/* 새 문제: 1~15 (카드 4장으로 만들 수 있는 범위) */
-function newCardGoal() {
-  cardGoal = Math.floor(Math.random() * 15) + 1;
-  cardTargetEl.textContent = cardGoal;
-  resetCards();
-}
-
-function resetCards() {
-  cardUp = [false, false, false, false];
-  cardRow.querySelectorAll(".flip").forEach(function (f) { f.classList.add("down"); });
-  cardRow.querySelectorAll(".state").forEach(function (s) { s.textContent = "0"; });
-  cardSlots.querySelectorAll("input").forEach(function (inp) { inp.value = ""; });
-  cardFeedback.textContent = "";
-  cardFeedback.className = "feedback";
-  updateCardSum();
-}
-
-/* 정답 확인: 4칸에 쓴 0/1 이 목표 수의 2진수(4자리)와 같은지 본다 */
-function checkCardAnswer() {
-  const inputs = cardSlots.querySelectorAll("input");
-  let typed = "";
-  for (const inp of inputs) {
-    const v = inp.value.trim();
-    if (v === "") {
-      cardFeedback.className = "feedback no";
-      cardFeedback.textContent = "네 칸을 모두 채워 주세요.";
-      return;
-    }
-    if (v !== "0" && v !== "1") {
-      cardFeedback.className = "feedback no";
-      cardFeedback.textContent = "2진수는 0과 1만 사용합니다.";
-      return;
-    }
-    typed += v;
-  }
-
-  const correct = toBinary(cardGoal).padStart(4, "0"); // 4자리로 맞춘다 (예: 5 → 0101)
-  if (typed === correct) {
-    const used  = CARD_PLACES.filter(function (p, i) { return correct[i] === "1"; });
-    const plain = toBinary(cardGoal); // 앞의 0을 뺀 표기
-    // 앞에 0이 붙은 경우에만 짧은 표기를 함께 알려 준다
-    const extra = (plain !== correct) ? " (앞의 0은 빼고 " + plain + " 이라고도 씁니다.)" : "";
-    cardFeedback.className = "feedback ok";
-    cardFeedback.innerHTML = "⭕ 정답입니다! " + used.join(" + ") + " = " + cardGoal +
-      "<span class='steps'>그래서 " + cardGoal + eulReul(cardGoal) + " 2진수로 쓰면 " +
-      correct + " 입니다." + extra + "</span>";
-  } else {
-    cardFeedback.className = "feedback no";
-    cardFeedback.innerHTML = "❌ 다시 확인해 보세요." +
-      "<span class='steps'>앞면인 카드는 1, 뒷면인 카드는 0 입니다. 카드 아래에 적힌 숫자와 같은지 비교해 보세요.</span>";
-  }
-}
-
-document.getElementById("cardNewBtn").addEventListener("click", newCardGoal);
-document.getElementById("cardResetBtn").addEventListener("click", resetCards);
-document.getElementById("cardCheckBtn").addEventListener("click", checkCardAnswer);
-document.getElementById("cardHintBtn").addEventListener("click", function () {
-  cardFeedback.className = "feedback";
-  cardFeedback.innerHTML = "💡 큰 카드부터 살펴보세요." +
-    "<span class='steps'>눈 8개 카드를 뒤집었을 때 목표 수보다 커지면 다시 뒷면으로 두고, " +
-    "커지지 않으면 앞면으로 남겨 둡니다. 그다음 4개, 2개, 1개 카드를 같은 방법으로 확인합니다.</span>";
-});
-cardSlots.addEventListener("keydown", function (e) {
-  if (e.key === "Enter") checkCardAnswer(); // 엔터로도 채점
-});
-
-
-/* =========================================================
-   탭 ③ 세로 나눗셈 (큰 수 16~255)
-   학생이 각 줄의 나머지를 0 / 1 버튼으로 직접 고르고,
-   모두 맞히면 아래에서 위로 순서대로 재생해 준다.
-   ========================================================= */
-const ldInput    = document.getElementById("ldInput");
-const ldMsg      = document.getElementById("ldMsg");
-const ldWrap     = document.getElementById("ldWrap");
-const ldRows     = document.getElementById("ldRows");
-const ldHint     = document.getElementById("ldHint");
-const ldProgress = document.getElementById("ldProgress");
-const ldPlayBtn  = document.getElementById("ldPlayBtn");
-const ldPlayLock = document.getElementById("ldPlayLock");
-const ldBits     = document.getElementById("ldBits");
-const ldCheck    = document.getElementById("ldCheck");
-
-let ldSteps  = [];   // 현재 문제의 나눗셈 단계
-let ldSolved = 0;    // 맞힌 나머지 개수
-let ldTimers = [];   // 재생용 타이머
-
-function clearLdTimers() {
-  ldTimers.forEach(clearTimeout);
-  ldTimers = [];
-}
-
-function buildLongDivision() {
-  clearLdTimers();
-  const raw = ldInput.value.trim();
-  const num = Number(raw);
-
-  if (raw === "" || !Number.isInteger(num) || num < 16 || num > 255) {
-    ldMsg.textContent = "16부터 255까지의 정수를 입력해 주세요.";
-    ldWrap.classList.add("hidden");
-    return;
-  }
-  ldMsg.textContent = "";
-  ldWrap.classList.remove("hidden");
-
-  ldSteps  = getDivisionSteps(num);
-  ldSolved = 0;
-  ldRows.innerHTML = "";
-  ldHint.textContent = "";
-  ldBits.textContent = "—";
-  ldCheck.textContent = "";
-  ldPlayBtn.disabled = true;
-  ldPlayBtn.textContent = "▶ 순서대로 재생"; // 새 문제이므로 버튼 글자도 되돌린다
-  ldPlayLock.textContent = "나머지를 모두 채우면 누를 수 있습니다.";
-  updateLdProgress();
-
-  // 세로 나눗셈 한 줄씩:  2 ) 156 … [0][1]   (몫 78)
-  ldSteps.forEach(function (s, i) {
-    const row = document.createElement("div");
-    row.className = "ld-row";
-    row.innerHTML =
-      '<span class="ld-divisor">2</span>' +
-      '<span class="ld-bar">)</span>' +
-      '<span class="ld-value">' + s.value + '</span>' +
-      '<span class="ld-sep">… 나머지</span>' +
-      '<span class="ld-pick"><button data-d="0">0</button><button data-d="1">1</button></span>' +
-      '<span class="ld-quotient">(몫 ' + s.quotient + ')</span>';
-
-    const pick = row.querySelector(".ld-pick");
-    pick.addEventListener("click", function (e) {
-      const btn = e.target.closest("button");
-      if (!btn) return;
-      const chosen = Number(btn.dataset.d);
-
-      if (chosen === s.remainder) {
-        // 맞았으면 그 줄을 초록색 숫자로 굳힌다
-        pick.outerHTML = '<span class="ld-done">' + s.remainder + '</span>';
-        ldSolved++;
-        ldHint.textContent = "";
-        updateLdProgress();
-        if (ldSolved === ldSteps.length) {
-          ldPlayBtn.disabled = false;
-          ldPlayLock.textContent = "이제 재생 버튼을 눌러 보세요!";
-          ldHint.textContent = "";
+        state.iter++;
+        if (converged) {
+          state.convergedAt = state.iter; state.phase = 'done';
+          logAdd('✓', '완료 — 중심점이 변하지 않음',
+                 state.convergedAt + '회 반복 후 수렴', 'ok');
+        } else {
+          state.phase = 'update';
+          logAdd('3', '중심점 재설정',
+                 '평균 위치로 이동 · 최대 이동 ' + maxMove.toFixed(2));
         }
-      } else {
-        btn.classList.add("wrong");
-        const evenOdd = (s.value % 2 === 0) ? "짝수" : "홀수";
-        ldHint.textContent = s.value + " 은(는) " + evenOdd + "입니다. 2로 나눈 나머지를 다시 생각해 보세요.";
       }
-    });
+      render(doneHint());
+      resolve();
+    };
 
-    ldRows.appendChild(row);
+    const ms = animMs();
+    if (skipAnim() || ms <= 0) { finish(); return; }
+    const t0 = performance.now();
+    function frame(now) {
+      const t = Math.min(1, (now - t0) / ms);
+      const e = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);   // easeInOutQuad
+      state.centroids = from.map((f, i) => ({
+        x: f.x + (to[i].x - f.x) * e, y: f.y + (to[i].y - f.y) * e}));
+      state.sse = computeSSE();
+      // 재설정 중에는 점의 위치·색이 그대로다 → 점과 데이터 표는 다시 그리지 않는다
+      drawTrails(); drawLinks(); drawCentroids(); renderMetrics();
+      if (t < 1) { scheduleFrame(frame); return; }
+      finish();
+    }
+    scheduleFrame(frame);
   });
 }
 
-function updateLdProgress() {
-  ldProgress.textContent = ldSolved + " / " + ldSteps.length;
-}
-
-/* 재생: 맨 아래 줄(마지막 나머지)부터 위로 올라가며 한 자리씩 이어 붙인다 */
-function playLongDivision() {
-  clearLdTimers();
-  const rows = ldRows.querySelectorAll(".ld-row");
-  ldBits.textContent = "";
-  ldCheck.textContent = "";
-  ldPlayBtn.disabled = true;
-
-  let bits = "";
-  let order = 0;
-  for (let i = ldSteps.length - 1; i >= 0; i--) { // 아래에서 위로
-    const row = rows[i];
-    const digit = ldSteps[i].remainder;
-    ldTimers.push(setTimeout(function () {
-      rows.forEach(function (r) { r.classList.remove("playing"); });
-      row.classList.add("playing");     // 지금 읽는 줄을 노랗게
-      bits += digit;
-      ldBits.textContent = bits;
-    }, order * 800));
-    order++;
+function doneHint() {
+  if (state.phase !== 'done') {
+    return '평균 위치로 중심점을 옮겼습니다. 다시 [한 단계 실행]을 누르면 새 중심점으로 재할당합니다.';
   }
-
-  // 끝나면 강조를 지우고 검산을 보여준다
-  ldTimers.push(setTimeout(function () {
-    rows.forEach(function (r) { r.classList.remove("playing"); });
-    ldCheck.textContent = makeCheckText(bits);
-    ldPlayBtn.disabled = false;
-    ldPlayBtn.textContent = "▶ 다시 재생";
-  }, order * 800 + 400));
+  if (state.extraRuns > 0) {
+    return state.convergedAt + '회 반복에서 이미 완료 — 추가로 ' + state.extraRuns +
+           '회 실행했지만 중심점이 그대로입니다.';
+  }
+  return state.convergedAt + '회 반복 후 수렴 완료. 더 눌러도 중심점이 움직이지 않는지 확인해 보세요.';
 }
 
-document.getElementById("ldStartBtn").addEventListener("click", buildLongDivision);
-document.getElementById("ldRandomBtn").addEventListener("click", function () {
-  ldInput.value = Math.floor(Math.random() * 240) + 16; // 16 ~ 255
-  buildLongDivision();
-});
-ldInput.addEventListener("keydown", function (e) {
-  if (e.key === "Enter") buildLongDivision();
-});
-ldPlayBtn.addEventListener("click", playLongDivision);
+/* ══════════════════════════════════════════════════════════════
+   1회 반복 = ③ 할당 → (대기) → ④ 재설정
+   ══════════════════════════════════════════════════════════════ */
+async function oneIteration() {
+  const myGen = gen;
+  await stepAssign();
+  if (myGen !== gen) return false;
+  // 두 단계 사이의 대기는 '할당'과 '재설정'을 눈으로 분리해 주는 장치라
+  // 애니메이션을 끈 사람에게도 남긴다. 단, 숨겨진 탭에서는 의미가 없다.
+  if (!document.hidden) await sleep(pauseMs());
+  if (myGen !== gen) return false;
+  await stepUpdate();
+  return myGen === gen;
+}
 
+async function onStep() {
+  if (busy) return;
+  busy = true;
+  try { await oneIteration(); } finally { busy = false; }
+}
 
-// ===== 처음 열었을 때 준비 상태 =====
-buildQuiz();
-showConversion();      // 탭 ①: 13의 변환 과정을 예시로 보여준다
-buildCards();          // 탭 ②: 카드 4장 만들기
-updateCardSum();
-buildLongDivision();   // 탭 ③: 156 의 세로 나눗셈 준비
+function setAutoLabel() {
+  const b = $('btnAuto');
+  b.textContent = auto ? '정지' : '자동 실행';
+  b.classList.toggle('stop', auto);
+  b.classList.toggle('sec', !auto);
+}
+
+async function onAuto() {
+  if (auto) { auto = false; setAutoLabel(); return; }
+  if (busy) return;
+  auto = true; busy = true; setAutoLabel();
+  try {
+    while (auto) {
+      const ok = await oneIteration();
+      if (!ok) break;
+      if (state.convergedAt !== null) break;      // 수렴 → 자동 정지
+      if (!document.hidden) await sleep(220 / factor());
+    }
+  } finally { auto = false; busy = false; setAutoLabel(); }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   ①② 초기화 — 군집의 개수 k 설정 + 초기 중심점
+   교과서 148쪽: "임의의 위치에 있는 k개의 데이터를 군집의 중심점으로 사용한다"
+   ══════════════════════════════════════════════════════════════ */
+function randomCentroids(k) {
+  const idx = ds.points.map((_, i) => i);
+  for (let i = idx.length - 1; i > 0; i--) {              // Fisher–Yates
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = idx[i]; idx[i] = idx[j]; idx[j] = t;
+  }
+  return idx.slice(0, Math.min(k, ds.points.length))
+            .map(i => ({x: ds.points[i].x, y: ds.points[i].y}));
+}
+
+function resetRun() {
+  gen++; cancelFrame();
+  auto = false; busy = false; setAutoLabel();
+  state.centroids = randomCentroids(state.k);
+  state.trails = state.centroids.map(c => [{x: c.x, y: c.y}]);
+  state.assign = null; state.prevAssign = null; assignVer++;
+  state.iter = 0; state.sse = null; state.prevSse = null;
+  state.hist = []; state.log = []; renderLog();
+  state.phase = 'init'; state.showLinks = false;
+  state.linkAlpha = 1; state.pulse = 0;
+  state.convergedAt = null; state.extraRuns = 0;
+  render('데이터 ' + ds.points.length + '개 중 ' + state.centroids.length +
+         '개를 무작위로 골라 초기 중심점으로 삼았습니다.');
+}
+
+/* ══════════════════════════════════════════════════════════════
+   CSV
+   ══════════════════════════════════════════════════════════════ */
+function splitCsvLine(line) {
+  const out = []; let cur = '', q = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (q) {
+      if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+      else cur += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ',' || ch === '\t' || ch === ';') { out.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out.map(s => s.trim());
+}
+
+/** 눈금이 깔끔한 축 범위를 한 번만 계산 (불러올 때만, 반복 중에는 고정) */
+function niceRange(vals) {
+  const dataLo = Math.min.apply(null, vals);         // 넓히기 전의 실제 최솟값
+  let lo = dataLo, hi = Math.max.apply(null, vals);
+  if (!(hi > lo)) {                                  // 값이 전부 같은 경우
+    const d = Math.abs(hi) > 0 ? Math.abs(hi) * 0.1 : 1;
+    lo -= d; hi += d;
+  }
+  const span = hi - lo;
+  const base = Math.pow(10, Math.floor(Math.log10(span / 10)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * base)
+                 .find(m => span / m <= 10) || base * 10;
+
+  let a = Math.floor(lo / step) * step;
+  let b = Math.ceil(hi / step) * step;
+  // 데이터가 테두리에 딱 걸리면 점이 반쯤 잘리므로 한 칸 넓힌다
+  if (Math.abs(b - hi) < 1e-9) b += step;
+  if (Math.abs(a - lo) < 1e-9 && lo !== 0) a -= step;
+  // 원래 데이터가 모두 0 이상이면 음수 눈금을 만들지 않는다 (점수·시간·금액 등)
+  if (dataLo >= 0 && a < 0) a = 0;
+
+  const dec = tickDec(step);
+  return {dom: [+a.toFixed(dec), +b.toFixed(dec)], step: step};
+}
+
+/** 눈금 간격을 정확히 나타내는 데 필요한 소수점 자리 수 */
+function tickDec(step) {
+  for (let d = 0; d <= 3; d++) if (Math.abs(step - +step.toFixed(d)) < 1e-9) return d;
+  return 3;
+}
+
+/* 표 전체를 읽어 둔다 — 열이 3개 이상이면 어떤 열을 축으로 쓸지 고를 수 있게.
+   (교과서의 Mall_Customers.csv는 고객 번호·성별·나이·연 수입·소비 점수 5열이다.) */
+let csvTable = null;      // {headers, rows, numeric[], isId[]}
+
+function parseCsvTable(text) {
+  const lines = text.replace(/\r/g, '').split('\n').filter(s => s.trim() !== '');
+  if (lines.length === 0) throw new Error('내용이 비어 있습니다.');
+
+  let headers = splitCsvLine(lines[0]);
+  // 첫 줄에 숫자가 아닌 칸이 하나라도 있으면 머리글로 본다
+  const headIsText = headers.some(h => h !== '' && !isFinite(parseFloat(h)));
+  const rows = (headIsText ? lines.slice(1) : lines).map(splitCsvLine);
+  if (!headIsText) headers = headers.map((_, i) => (i + 1) + '열');
+
+  let nCol = headers.length;
+  rows.forEach(r => { if (r.length > nCol) nCol = r.length; });
+  while (headers.length < nCol) headers.push((headers.length + 1) + '열');
+  headers = headers.map((h, i) => h === '' ? (i + 1) + '열' : h);
+
+  if (rows.length < 4)
+    throw new Error('데이터 줄이 ' + rows.length + '개뿐입니다. 최소 4개가 필요합니다.');
+  if (rows.length > 400)
+    throw new Error('데이터가 ' + rows.length + '개입니다. 화면에서 읽히도록 400개까지만 받습니다.');
+
+  const numeric = [], isId = [];
+  for (let c = 0; c < nCol; c++) {
+    const vals = rows.map(r => parseFloat(r[c])).filter(isFinite);
+    numeric.push(vals.length >= rows.length * 0.9);      // 9할 이상 숫자면 수치 열
+    // 일련번호처럼 보이는 열(전부 정수·중복 없음·빈틈없이 연속)은 축 기본값에서 뺀다
+    let idLike = false;
+    if (numeric[c] && vals.length === rows.length) {
+      const ints = vals.every(v => Math.floor(v) === v);
+      const uniq = new Set(vals).size === vals.length;
+      idLike = ints && uniq &&
+        (Math.max.apply(null, vals) - Math.min.apply(null, vals) + 1 === vals.length);
+    }
+    isId.push(idLike);
+  }
+  const numCount = numeric.filter(Boolean).length;
+  if (numCount < 2)
+    throw new Error('숫자로 된 열이 ' + numCount + '개뿐입니다. 축으로 쓸 숫자 열이 두 개 필요합니다.');
+
+  return {headers: headers, rows: rows, numeric: numeric, isId: isId};
+}
+
+/** 기본 축 — 일련번호처럼 보이는 열은 피해서 앞에서 두 개 */
+function defaultAxes(t) {
+  const all = t.headers.map((_, i) => i).filter(i => t.numeric[i]);
+  const good = all.filter(i => !t.isId[i]);
+  const pool = good.length >= 2 ? good : all;
+  return [pool[0], pool[1]];
+}
+/** 기본 이름표 — 일련번호 열, 없으면 글자 열, 없으면 순번(-1) */
+function defaultLabel(t) {
+  for (let i = 0; i < t.headers.length; i++) if (t.isId[i]) return i;
+  for (let i = 0; i < t.headers.length; i++) if (!t.numeric[i]) return i;
+  return -1;
+}
+
+function buildDataset(t, xi, yi, li) {
+  const pts = [], bad = [];
+  t.rows.forEach((r, n) => {
+    const x = parseFloat(r[xi]), y = parseFloat(r[yi]);
+    if (!isFinite(x) || !isFinite(y)) { bad.push(n + 1); return; }
+    const lab = (li >= 0 && r[li] !== undefined && r[li] !== '')
+      ? r[li] : String(pts.length + 1);
+    pts.push({x: x, y: y, label: lab});
+  });
+  if (pts.length < 4)
+    throw new Error('고른 두 열에 숫자가 함께 든 줄이 ' + pts.length + '개뿐입니다.');
+
+  const xr = niceRange(pts.map(p => p.x)), yr = niceRange(pts.map(p => p.y));
+  const cut = s => s.length > 9 ? s.slice(0, 8) + '…' : s;
+  return {
+    dataset: {
+      // 단위는 비워 둔다 — 머리글에 이미 들어 있는 경우가 많아 억지로 붙이지 않는다
+      name: '불러온 데이터', xLabel: t.headers[xi], yLabel: t.headers[yi],
+      xUnit: '', yUnit: '', xShort: cut(t.headers[xi]), yShort: cut(t.headers[yi]),
+      xdom: xr.dom, xstep: xr.step, ydom: yr.dom, ystep: yr.step, points: pts
+    },
+    skipped: bad
+  };
+}
+
+function applyDataset(next, msg) {
+  ds = cloneDs(next);
+  state.k = Math.min(state.k, ds.points.length);
+  $('kRange').value = state.k;
+  state.hover = -1;
+  drawFrame(); renderLabels(); resetRun();
+  const m = $('csvMsg');
+  m.className = 'ok'; m.textContent = msg;
+}
+
+/** 축·이름표 선택 상자를 현재 표에 맞게 채운다 */
+function fillColPick(t, xi, yi, li) {
+  const opt = (v, txt, sel) =>
+    '<option value="' + v + '"' + (sel ? ' selected' : '') + '>' + esc(txt) + '</option>';
+  const nums = [];
+  t.headers.forEach((h, i) => { if (t.numeric[i]) nums.push({i: i, h: h}); });
+  $('selX').innerHTML = nums.map(o => opt(o.i, o.h, o.i === xi)).join('');
+  $('selY').innerHTML = nums.map(o => opt(o.i, o.h, o.i === yi)).join('');
+  $('selL').innerHTML = opt(-1, '순번', li === -1) +
+    t.headers.map((h, i) => opt(i, h, i === li)).join('');
+  $('colPick').hidden = false;
+}
+
+/** 고른 열로 데이터셋을 다시 만든다 */
+function applyColumns(xi, yi, li, hint) {
+  const r = buildDataset(csvTable, xi, yi, li);
+  let msg = r.dataset.points.length + '개 · 가로축 ' + csvTable.headers[xi] +
+            ' · 세로축 ' + csvTable.headers[yi];
+  if (r.skipped.length) msg += ' · 숫자가 없어 건너뛴 줄 ' + r.skipped.length + '개';
+  if (hint) msg += ' — 아래에서 축으로 쓸 열을 바꿀 수 있습니다.';
+  applyDataset(r.dataset, msg);
+}
+
+function loadCsvText(text) {
+  const m = $('csvMsg');
+  try {
+    const t = parseCsvTable(text);
+    csvTable = t;
+    const ax = defaultAxes(t), li = defaultLabel(t);
+    fillColPick(t, ax[0], ax[1], li);
+    applyColumns(ax[0], ax[1], li, t.headers.length > 2);
+  } catch (e) {
+    m.className = 'err';
+    m.textContent = '불러오지 못했습니다 — ' + e.message;
+  }
+}
+
+function currentCsv() {
+  // 단위까지 헤더에 담아 다시 불러도 축 이름이 그대로 살아나게 한다
+  const q = s => /[,";\t]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  const head = s => q(s.label + (s.unit ? '(' + s.unit + ')' : ''));
+  return head({label: ds.xLabel, unit: ds.xUnit}) + ',' +
+         head({label: ds.yLabel, unit: ds.yUnit}) + ',이름표\n' +
+    ds.points.map(p => p.x + ',' + p.y + ',' + q(p.label)).join('\n');
+}
+
+/* ══════════════════════════════════════════════════════════════
+   개념 정리 — 교과서 145~148쪽을 순서대로 시각화한다.
+   교사가 눌러 넘기며 설명하고, 학생은 같은 화면을 본다.
+   ══════════════════════════════════════════════════════════════ */
+const cS = $('cSvg');
+/* 개념용 작은 예시 데이터 — 세 덩어리 4개씩 (교과서 「군집화 과정 예시」) */
+const MINI = [
+  {x:1.2,y:1.5},{x:1.7,y:1.1},{x:2.1,y:1.8},{x:1.4,y:2.2},
+  {x:5.2,y:1.4},{x:5.7,y:1.9},{x:5.1,y:2.4},{x:5.9,y:1.2},
+  {x:3.2,y:5.1},{x:3.9,y:5.5},{x:3.4,y:5.9},{x:4.1,y:4.9}
+];
+const MINI_TRUE = [0,0,0,0, 1,1,1,1, 2,2,2,2];
+
+function cEl(tag, attrs, text) { const n = el(tag, attrs, text); cS.append(n); return n; }
+
+/** 작은 산점도 한 칸을 그린다 */
+function miniPanel(ox, oy, w, h, opt) {
+  cEl('rect', {x: ox, y: oy, width: w, height: h, fill: '#fff',
+    stroke: '#D4DBE5', 'stroke-width': 1, rx: 8});
+  const X = v => ox + 14 + v / 7 * (w - 28);
+  const Y = v => oy + h - 14 - v / 7 * (h - 28);
+  if (opt.caption) {
+    cEl('text', {x: ox + w / 2, y: oy + h + 17, 'text-anchor': 'middle',
+      'font-size': 14, 'font-weight': 700, fill: '#4A5A72'}, opt.caption);
+  }
+  if (opt.links && opt.cents) {
+    MINI.forEach((p, i) => {
+      const c = opt.cents[opt.assign[i]];
+      cEl('line', {x1: X(p.x), y1: Y(p.y), x2: X(c.x), y2: Y(c.y),
+        stroke: '#8D9BAC', 'stroke-width': 1.2, 'stroke-opacity': 0.75});
+    });
+  }
+  MINI.forEach((p, i) => {
+    const g = opt.assign ? opt.assign[i] : null;
+    cEl('circle', {cx: X(p.x), cy: Y(p.y), r: opt.r || 8,
+      fill: g === null ? '#98A5B5' : PALETTE[g],
+      stroke: '#fff', 'stroke-width': 1.6, 'fill-opacity': 0.93});
+  });
+  if (opt.cents) {
+    opt.cents.forEach((c, i) => {
+      const cx = X(c.x), cy = Y(c.y), s = 10;
+      [['#fff', 7], [PALETTE[i], 4]].forEach(pr => {
+        cEl('line', {x1: cx - s, y1: cy - s, x2: cx + s, y2: cy + s,
+          stroke: pr[0], 'stroke-width': pr[1], 'stroke-linecap': 'round'});
+        cEl('line', {x1: cx - s, y1: cy + s, x2: cx + s, y2: cy - s,
+          stroke: pr[0], 'stroke-width': pr[1], 'stroke-linecap': 'round'});
+      });
+    });
+  }
+  if (opt.from) {                        // 중심점이 옮겨온 자리를 점선으로
+    opt.from.forEach((f, i) => {
+      cEl('line', {x1: X(f.x), y1: Y(f.y), x2: X(opt.cents[i].x), y2: Y(opt.cents[i].y),
+        stroke: PALETTE[i], 'stroke-width': 2, 'stroke-dasharray': '5 4',
+        'stroke-opacity': 0.7});
+      cEl('circle', {cx: X(f.x), cy: Y(f.y), r: 3, fill: '#fff',
+        stroke: PALETTE[i], 'stroke-width': 2});
+    });
+  }
+  return {X: X, Y: Y};
+}
+
+function cArrow(x1, y1, x2, y2, label, color) {
+  cEl('line', {x1: x1, y1: y1, x2: x2, y2: y2, stroke: color,
+    'stroke-width': 2.5, 'stroke-linecap': 'round'});
+  [[x1, y1, x2, y2], [x2, y2, x1, y1]].forEach(a => {
+    const ang = Math.atan2(a[1] - a[3], a[0] - a[2]);
+    for (const s of [0.5, -0.5]) {
+      cEl('line', {x1: a[2], y1: a[3],
+        x2: a[2] + 10 * Math.cos(ang + s), y2: a[3] + 10 * Math.sin(ang + s),
+        stroke: color, 'stroke-width': 2.5, 'stroke-linecap': 'round'});
+    }
+  });
+  if (label) {
+    cEl('text', {x: (x1 + x2) / 2, y: (y1 + y2) / 2 - 8, 'text-anchor': 'middle',
+      'font-size': 14, 'font-weight': 800, fill: color, stroke: '#fff',
+      'stroke-width': 4, 'paint-order': 'stroke'}, label);
+  }
+}
+
+/* ── 1. 군집화란? ── */
+function cCard1() {
+  miniPanel(40, 20, 300, 260, {assign: null, caption: '레이블이 없는 데이터'});
+  cArrow(378, 150, 420, 150, '', '#8494A8');
+  miniPanel(458, 20, 300, 260, {assign: MINI_TRUE, caption: '유사한 것끼리 묶은 결과 — 군집 3개'});
+}
+
+/* ── 2. 군집 내 유사성 · 군집 간 상이성 (그림 Ⅲ-19) ── */
+function cCard2() {
+  const m = miniPanel(150, 14, 460, 270, {assign: MINI_TRUE});
+  // 같은 군집 안 — 가깝다
+  cArrow(m.X(1.2), m.Y(1.5), m.X(2.1), m.Y(1.8), '가깝다', '#0B5FA5');
+  cEl('text', {x: m.X(1.6), y: m.Y(0.5), 'text-anchor': 'middle', 'font-size': 13,
+    'font-weight': 800, fill: '#0B5FA5'}, '군집 내 유사성');
+  // 다른 군집 사이 — 멀다
+  cArrow(m.X(2.1), m.Y(2.2), m.X(5.1), m.Y(2.4), '멀다', '#6C3FA0');
+  cEl('text', {x: m.X(3.6), y: m.Y(3.4), 'text-anchor': 'middle', 'font-size': 13,
+    'font-weight': 800, fill: '#6C3FA0'}, '군집 간 상이성');
+}
+
+/* ── 3. 유사도는 거리로 잰다 — 피타고라스 (교과서 148쪽 그림) ── */
+function cCard3() {
+  const ax = 190, ay = 60, bx = 560, by = 250;      // A(위), B(아래)
+  cEl('line', {x1: ax, y1: ay, x2: ax, y2: by, stroke: '#8494A8',
+    'stroke-width': 2, 'stroke-dasharray': '5 4'});
+  cEl('line', {x1: ax, y1: by, x2: bx, y2: by, stroke: '#8494A8',
+    'stroke-width': 2, 'stroke-dasharray': '5 4'});
+  cEl('line', {x1: ax, y1: ay, x2: bx, y2: by, stroke: '#16203A', 'stroke-width': 3.5});
+  cEl('rect', {x: ax, y: by - 16, width: 16, height: 16, fill: 'none',
+    stroke: '#8494A8', 'stroke-width': 2});
+  cEl('text', {x: ax - 12, y: (ay + by) / 2, 'text-anchor': 'end', 'font-size': 15,
+    'font-weight': 700, fill: '#4A5A72'}, 'a₂ − b₂');
+  cEl('text', {x: (ax + bx) / 2, y: by + 24, 'text-anchor': 'middle', 'font-size': 15,
+    'font-weight': 700, fill: '#4A5A72'}, 'a₁ − b₁');
+  cEl('text', {x: (ax + bx) / 2 - 26, y: (ay + by) / 2 - 12, 'text-anchor': 'middle',
+    'font-size': 20, 'font-weight': 800, fill: '#16203A'}, 'd');
+  [[ax, ay, 'A (a₁, a₂)', -14], [bx, by, 'B (b₁, b₂)', 20]].forEach(p => {
+    cEl('circle', {cx: p[0], cy: p[1], r: 9, fill: '#0B5FA5', stroke: '#fff',
+      'stroke-width': 2});
+    cEl('text', {x: p[0] + 16, y: p[1] + p[3], 'font-size': 15, 'font-weight': 700,
+      fill: '#141C2E'}, p[2]);
+  });
+  cEl('text', {x: 380, y: 322, 'text-anchor': 'middle', 'font-size': 21,
+    'font-weight': 700, fill: '#16203A',
+    'font-family': '"Cambria Math","Times New Roman",serif'},
+    'd = √( (a₁ − b₁)² + (a₂ − b₂)² )');
+}
+
+/* ── 4. 군집화 과정 ①②③④ — 눌러서 한 단계씩 (교과서 148쪽) ── */
+let cFrames = null, cFi = 0;
+function miniFrames() {
+  // 일부러 한쪽에 몰린 초기 중심점을 골라 중심점이 크게 움직이는 모습을 보여준다
+  let cents = [MINI[0], MINI[1], MINI[8]].map(c => ({x: c.x, y: c.y}));
+  // ①은 중심점이 아직 없는 상태 — 교과서 4단계를 처음부터 다 밟게 한다
+  const fr = [{kind: 'k', cents: null, assign: null},
+              {kind: 'init', cents: cents.map(c => ({x: c.x, y: c.y})), assign: null}];
+  for (let n = 0; n < 8; n++) {
+    const asg = assignAll(MINI, cents);
+    fr.push({kind: 'assign', cents: cents.map(c => ({x: c.x, y: c.y})),
+             assign: asg.slice(), round: n + 1});
+    const next = meanCentroids(MINI, asg, cents);
+    const moved = next.reduce((m, c, i) => Math.max(m, dist(c, cents[i])), 0);
+    fr.push({kind: 'update', cents: next.map(c => ({x: c.x, y: c.y})),
+             assign: asg.slice(), from: cents.map(c => ({x: c.x, y: c.y})),
+             moved: moved, round: n + 1, done: moved < 1e-9});
+    cents = next;
+    if (moved < 1e-9) break;
+  }
+  return fr;
+}
+/** 교과서 148쪽 〈군집화 과정〉 띠 — 지금 몇 번째 단계인지 표시 */
+function procStrip(active) {
+  // 교과서 문구를 줄이지 않고 두 줄로 담는다 (한글은 글자폭이 거의 1em이다)
+  const items = [['①', ['군집의 개수(k)', '설정']],
+                 ['②', ['k개의 초기', '중심점 설정']],
+                 ['③', ['데이터를', '군집에 할당']],
+                 ['④', ['중심점 재설정']]];
+  const w = 174, gap = 16, y = 2, h = 54;
+  let x = 8;
+  items.forEach((it, i) => {
+    const on = (i + 1) === active;
+    const lines = it[1];
+    cEl('rect', {x: x, y: y, width: w, height: h, rx: 8,
+      fill: on ? '#16203A' : '#F3F6FA', stroke: on ? '#16203A' : '#D4DBE5'});
+    cEl('text', {x: x + 13, y: y + 34, 'font-size': 17, 'font-weight': 800,
+      'font-family': 'Consolas,monospace', fill: on ? '#fff' : '#8494A8'}, it[0]);
+    lines.forEach((ln, j) => {
+      const ty = lines.length === 1 ? y + 33 : y + 24 + j * 18;
+      cEl('text', {x: x + 36, y: ty, 'font-size': 14.5, 'font-weight': 700,
+        fill: on ? '#fff' : '#4A5A72'}, ln);
+    });
+    if (i < 3) {
+      const loop = (i === 2);
+      cEl('text', {x: x + w + gap / 2, y: y + 35, 'text-anchor': 'middle',
+        'font-size': loop ? 20 : 16, 'font-weight': 800,
+        fill: loop ? '#16203A' : '#B6C0CE'}, loop ? '⇄' : '›');
+    }
+    x += w + gap;
+  });
+  cEl('text', {x: 8 + 2.5 * (w + gap) + w / 2, y: y + h + 18, 'text-anchor': 'middle',
+    'font-size': 13.5, fill: '#8494A8'}, '중심점이 변하지 않을 때까지 ③과 ④를 반복');
+}
+
+/* ── 군집화 과정 실습 (교과서 148쪽) ── */
+const NUMERAL = {1: '①', 2: '②', 3: '③', 4: '④'};
+const PROC_LABEL = {
+  k:      [1, '군집의 개수(k) 설정', '<b>k = 3</b>으로 정했습니다. 군집을 3개 만들겠다는 뜻입니다. ' +
+              'k는 알고리즘이 정해 주지 않고 <b>사람이 직접 정합니다.</b>'],
+  init:   [2, 'k개의 초기 중심점 설정', '데이터 12개 중 3개를 골라 중심점(✕)으로 삼았습니다. ' +
+              '아직 할당 전이라 점이 모두 회색입니다.'],
+  assign: [3, '데이터를 군집에 할당', '각 점에서 <b>가장 가까운 중심점</b>까지 선을 긋고, 그 군집의 색으로 바꿉니다.'],
+  update: [4, '중심점 재설정', '각 군집에 속한 점들의 <b>평균 위치</b>로 중심점을 옮깁니다. ' +
+              '지나온 자리는 점선으로 남습니다.']
+};
+
+function renderProc() {
+  if (!cFrames) { cFrames = miniFrames(); cFi = 0; }
+  const f = cFrames[cFi];
+  const L = PROC_LABEL[f.kind];
+  const done = !!f.done;
+
+  $('cStep').textContent = (cFi + 1) + ' / ' + cFrames.length + ' 단계';
+  $('cTitle').textContent = done ? '✓ 중심점이 변하지 않으므로 완료'
+                                 : NUMERAL[L[0]] + ' ' + L[1];
+  $('cTitle').classList.toggle('done', done);
+  $('cSrc').textContent = '교과서 148쪽' + (f.round ? ' · ' + f.round + '회째 반복' : '');
+  $('cText').innerHTML = done
+    ? '<b>' + f.round + '회 반복 후</b> 중심점이 더 이상 움직이지 않습니다. ' +
+      '여기서 군집화가 끝납니다.'
+    : L[2];
+
+  cS.textContent = '';
+  procStrip(done ? 4 : L[0]);
+  miniPanel(215, 92, 330, 244, {
+    assign: f.assign, cents: f.cents, links: f.kind === 'assign', from: f.from,
+    caption: f.kind === 'k' ? '예시 데이터 12개 — 아직 중심점이 없습니다' : null
+  });
+  $('cNav').hidden = true;
+  $('cRun').hidden = false;
+}
+
+/* ── 5. k값이 결과를 바꾼다 (교과서 146·147·154쪽) ── */
+function cCard5() {
+  [2, 3, 5].forEach((k, j) => {
+    let best = null;
+    for (let t = 0; t < 60; t++) {
+      const idx = MINI.map((_, i) => i);
+      for (let i = idx.length - 1; i > 0; i--) {
+        const q = Math.floor(Math.random() * (i + 1));
+        const tmp = idx[i]; idx[i] = idx[q]; idx[q] = tmp;
+      }
+      const r = solve(MINI, idx.slice(0, k).map(i => ({x: MINI[i].x, y: MINI[i].y})), 60);
+      if (!best || r.sse < best.sse) best = r;
+    }
+    miniPanel(28 + j * 245, 20, 226, 250, {
+      assign: best.assign, cents: best.centroids, r: 6.5,
+      caption: 'k = ' + k + '  (SSE ' + best.sse.toFixed(1) + ')'
+    });
+  });
+}
+
+/* ── 교과서 개념 카드 ── */
+const CARDS = [
+  {t: '군집화란 무엇인가', src: '교과서 145쪽', draw: cCard1,
+   txt: '정답(레이블)이 주어지지 않은 데이터를 <b>유사한 것끼리 묶는 작업</b>을 군집화라고 합니다. ' +
+        '묶인 그룹 하나를 <b>군집(cluster)</b>이라고 부릅니다.'},
+  {t: '군집 내 유사성 · 군집 간 상이성', src: '교과서 145쪽 그림 Ⅲ-19', draw: cCard2,
+   txt: '군집화가 잘 되면 <b>같은 군집의 데이터는 서로 비슷하고</b>, ' +
+        '<b>다른 군집의 데이터는 서로 다릅니다.</b> 이 두 가지가 군집화를 평가하는 기준입니다.'},
+  {t: '유사도는 거리로 잰다', src: '교과서 148쪽', draw: cCard3,
+   txt: 'k-평균 알고리즘은 <b>데이터와 중심점의 거리</b>로 유사도를 측정합니다. ' +
+        '거리는 <b>유클리디안 거리</b> — 피타고라스 정리로 구합니다. 거리가 작을수록 비슷합니다.'},
+  {t: 'k값이 결과를 바꾼다', src: '교과서 146·147·154쪽', draw: cCard5,
+   txt: 'k는 사람이 정합니다. <b>k에 따라 군집화 결과와 의미 해석이 달라집니다.</b> ' +
+        '산점도에서 보이는 덩어리 개수를 참고하되, 군집이 너무 많으면 ' +
+        '유사한 것끼리 묶는다는 목적이 사라집니다.'}
+];
+
+let cMode = 'idea', cIdx = 0;
+
+function renderIdea() {
+  const c = CARDS[cIdx];
+  $('cStep').textContent = (cIdx + 1) + ' / ' + CARDS.length;
+  $('cTitle').textContent = c.t;
+  $('cTitle').classList.remove('done');
+  $('cSrc').textContent = c.src;
+  $('cText').innerHTML = c.txt;
+  $('cDots').innerHTML = CARDS.map((_, i) =>
+    '<i data-i="' + i + '" class="' + (i === cIdx ? 'on' : '') + '"></i>').join('');
+  cS.textContent = '';
+  $('cNav').hidden = false;
+  $('cRun').hidden = true;
+  c.draw();
+}
+
+function renderConcept() {
+  ['idea', 'proc'].forEach(m =>
+    $('ct-' + m).setAttribute('aria-selected', m === cMode ? 'true' : 'false'));
+  if (cMode === 'idea') renderIdea(); else renderProc();
+}
+
+function openConcept() { $('concept').hidden = false; renderConcept(); $('cClose').focus(); }
+function closeConcept() { $('concept').hidden = true; $('btnConcept').focus(); }
+function goCard(i) { cIdx = (i + CARDS.length) % CARDS.length; renderIdea(); }
+function setMode(m) { cMode = m; renderConcept(); }
+
+$('btnConcept').addEventListener('click', openConcept);
+$('cClose').addEventListener('click', closeConcept);
+$('ct-idea').addEventListener('click', () => setMode('idea'));
+$('ct-proc').addEventListener('click', () => setMode('proc'));
+$('cPrev').addEventListener('click', () => goCard(cIdx - 1));
+$('cNext').addEventListener('click', () => goCard(cIdx + 1));
+$('cDots').addEventListener('click', e => {
+  const d = e.target.closest('i[data-i]'); if (d) goCard(+d.dataset.i);
+});
+$('cRunNext').addEventListener('click', () => {
+  if (cFi < cFrames.length - 1) { cFi++; renderProc(); }
+});
+$('cRunPrev').addEventListener('click', () => { if (cFi > 0) { cFi--; renderProc(); } });
+$('cRunReset').addEventListener('click', () => { cFi = 0; renderProc(); });
+
+document.addEventListener('keydown', e => {
+  if ($('concept').hidden) return;
+  if (e.key === 'Escape') { closeConcept(); return; }
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  e.preventDefault();
+  const fwd = e.key === 'ArrowRight';
+  if (cMode === 'idea') goCard(cIdx + (fwd ? 1 : -1));
+  else if (fwd) { if (cFi < cFrames.length - 1) { cFi++; renderProc(); } }
+  else if (cFi > 0) { cFi--; renderProc(); }
+});
+
+/* ══════════════════════════════════════════════════════════════
+   탭
+   ══════════════════════════════════════════════════════════════ */
+/* 수업 흐름 순서: 데이터 불러오기 → 값 확인 → 실행 → 군집 해석 */
+const TABS = ['csv', 'data', 'run', 'cluster'];
+function selectTab(name) {
+  TABS.forEach(t => {
+    const on = t === name;
+    $('tab-' + t).setAttribute('aria-selected', on ? 'true' : 'false');
+    $('pane-' + t).hidden = !on;
+  });
+  // 숨어 있는 동안 미뤄 둔 표를 이제 그린다
+  if (name === 'data') renderDataRows(true);
+}
+TABS.forEach((t, i) => {
+  const b = $('tab-' + t);
+  b.addEventListener('click', () => selectTab(t));
+  b.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const j = (i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length;
+    selectTab(TABS[j]); $('tab-' + TABS[j]).focus();
+  });
+});
+
+/* ══════════════════════════════════════════════════════════════
+   입력 연결
+   ══════════════════════════════════════════════════════════════ */
+$('btnStep').addEventListener('click', onStep);
+$('btnAuto').addEventListener('click', onAuto);
+$('btnReset').addEventListener('click', resetRun);
+
+$('spd').addEventListener('input', e => {
+  spdIdx = (+e.target.value) - 1;
+  $('spdVal').textContent = SPD_LABEL[spdIdx];
+});
+// 실행 중 k를 바꾸면 자동으로 처음부터 초기화
+$('kRange').addEventListener('input', e => {
+  const k = +e.target.value;
+  if (k === state.k) return;
+  state.k = k;
+  resetRun();
+});
+
+// 표 ↔ 산점도 연결: 행에 올리면 그 점이 커진다
+$('dataRows').addEventListener('mouseover', e => {
+  const tr = e.target.closest('tr[data-i]'); if (!tr) return;
+  const i = +tr.dataset.i;
+  if (state.hover === i) return;
+  state.hover = i; drawPoints(); renderDataRows();
+});
+$('dataRows').addEventListener('mouseleave', () => {
+  if (state.hover === -1) return;
+  state.hover = -1; drawPoints(); renderDataRows();
+});
+
+$('btnCsvApply').addEventListener('click', () => {
+  const t = $('csvIn').value;
+  if (t.trim() === '') {
+    $('csvMsg').className = 'err';
+    $('csvMsg').textContent = '붙여넣은 내용이 없습니다.';
+    return;
+  }
+  loadCsvText(t);
+});
+$('btnCsvFile').addEventListener('click', () => $('csvFile').click());
+$('csvFile').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  const fr = new FileReader();
+  fr.onload = () => { $('csvIn').value = String(fr.result); loadCsvText(String(fr.result)); };
+  fr.onerror = () => {
+    $('csvMsg').className = 'err';
+    $('csvMsg').textContent = '파일을 읽지 못했습니다.';
+  };
+  fr.readAsText(f, 'utf-8');
+  e.target.value = '';
+});
+$('btnCsvCopy').addEventListener('click', () => {
+  $('csvIn').value = currentCsv();
+  $('csvIn').select();
+  $('csvMsg').className = 'ok';
+  $('csvMsg').textContent = '아래 칸에 현재 데이터를 CSV로 넣었습니다. Ctrl+C로 복사하세요.';
+});
+$('btnCsvReset').addEventListener('click', () => {
+  csvTable = null;
+  $('colPick').hidden = true;
+  applyDataset(DEFAULT_DS, '기본 데이터로 되돌렸습니다.');
+});
+
+// 축·이름표 열을 바꾸면 같은 표에서 데이터셋을 다시 만든다
+['selX', 'selY', 'selL'].forEach(id => $(id).addEventListener('change', () => {
+  if (!csvTable) return;
+  const xi = +$('selX').value, yi = +$('selY').value, li = +$('selL').value;
+  if (xi === yi) {
+    $('csvMsg').className = 'err';
+    $('csvMsg').textContent = '가로축과 세로축에 같은 열을 고를 수 없습니다.';
+    return;
+  }
+  try { applyColumns(xi, yi, li, false); }
+  catch (e) { $('csvMsg').className = 'err'; $('csvMsg').textContent = e.message; }
+}));
+
+/* ══════════════════════════════════════════════════════════════
+   시작
+   ══════════════════════════════════════════════════════════════ */
+drawFrame();
+renderLabels();
+resetRun();
+selectTab('run');
 </script>
 </body>
 </html>
